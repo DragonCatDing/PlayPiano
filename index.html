@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>KeyScore — Interactive Piano Score Player</title>
   <meta name="description" content="Upload MusicXML, MIDI, or ABC piano scores, view engraved grand-staff sheet music, click anywhere on the score to play, and practice with tempo, loop, hand isolation, and a synchronized piano keyboard." />
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
@@ -190,6 +192,54 @@
     .thin-scroll::-webkit-scrollbar-thumb:hover {
       background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
     }
+
+    /* Responsive safe-area support for iPhone/iPad notches and home indicators */
+    .safe-x {
+      padding-left: max(0.75rem, env(safe-area-inset-left));
+      padding-right: max(0.75rem, env(safe-area-inset-right));
+    }
+    @media (min-width: 640px) {
+      .safe-x {
+        padding-left: max(1.25rem, env(safe-area-inset-left));
+        padding-right: max(1.25rem, env(safe-area-inset-right));
+      }
+    }
+    .safe-bottom {
+      padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+    }
+
+    /* Instant touch response without double-tap zoom delay */
+    button, select, input, .piano-key-white, .piano-key-black {
+      touch-action: manipulation;
+    }
+    #progressBar, .piano-key-white, .piano-key-black {
+      touch-action: none;
+    }
+    #pianoScroll {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-x: contain;
+    }
+
+    /* Comfortable touch targets on iPad and phones */
+    @media (pointer: coarse) {
+      .touch-btn {
+        min-height: 36px;
+        min-width: 36px;
+      }
+      .studio-slider {
+        height: 28px;
+      }
+    }
+
+    /* Focus reading mode hides secondary chrome for iPad music stands & wide reading */
+    body.focus-mode #brandRow,
+    body.focus-mode #practicePanel,
+    body.focus-mode #formatFooter {
+      display: none !important;
+    }
+    body.focus-mode #pianoDockBody {
+      display: none !important;
+    }
   </style>
 </head>
 <body class="min-h-full bg-[var(--background)] text-[var(--foreground)] antialiased">
@@ -210,177 +260,196 @@
 
     <!-- Top Header -->
     <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--sidebar)]/95" style="backdrop-filter: blur(10px);">
-      <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div id="brandRow" class="max-w-[1440px] mx-auto safe-x py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         <!-- Brand -->
-        <div class="flex items-center gap-2.5 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 shrink-0">
           <div class="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0 shadow-sm">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
             </svg>
           </div>
           <div class="min-w-0">
             <h1 class="text-sm font-semibold tracking-tight leading-tight text-[var(--foreground)] truncate">KeyScore</h1>
-            <p class="text-xs text-[var(--muted-foreground)] leading-tight hidden sm:block">Upload &amp; click any measure to play</p>
+            <p class="text-xs text-[var(--muted-foreground)] leading-tight hidden lg:block">Upload &amp; click any measure to play</p>
           </div>
         </div>
 
         <!-- Score Library & Upload Actions -->
-        <div class="flex items-center gap-2 flex-wrap">
-          <label class="sr-only" for="demoSelect">Choose a demo piece</label>
-          <select id="demoSelect" class="h-8 max-w-[190px] sm:max-w-[230px] rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 cursor-pointer">
-            <option value="fur-elise">Für Elise (Opening) — Beethoven</option>
-            <option value="bach-prelude">Prelude in C, BWV 846 — Bach</option>
-            <option value="minuet-g">Minuet in G — Petzold / Bach</option>
-            <option value="twinkle">Twinkle Study in C — Mozart</option>
+        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial justify-end">
+          <label class="sr-only" for="demoSelect">Choose a built-in piano score</label>
+          <select id="demoSelect" class="touch-btn h-8 flex-1 sm:flex-initial sm:w-[235px] md:w-[270px] min-w-[130px] rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 cursor-pointer truncate">
+            <optgroup label="Beginner Favorites">
+              <option value="twinkle">Twinkle Study (C) — Mozart</option>
+              <option value="ode-to-joy">Ode to Joy (C) — Beethoven</option>
+              <option value="minuet-g">Minuet in G (G) — Petzold / Bach</option>
+              <option value="canon-in-d">Canon in D (D) — Pachelbel</option>
+            </optgroup>
+            <optgroup label="Classical Classics">
+              <option value="fur-elise" selected>Für Elise (Am) — Beethoven</option>
+              <option value="bach-prelude">Prelude in C, BWV 846 — Bach</option>
+              <option value="turkish-march">Turkish March (Am) — Mozart</option>
+            </optgroup>
+            <optgroup label="Romantic &amp; Expressive">
+              <option value="moonlight">Moonlight Sonata (C#m) — Beethoven</option>
+              <option value="clair-de-lune">Clair de Lune (Db) — Debussy</option>
+              <option value="nocturne-eb">Nocturne Op. 9 No. 2 (Eb) — Chopin</option>
+            </optgroup>
           </select>
 
-          <button id="openPasteBtn" type="button" class="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] inline-flex items-center gap-1.5 transition-colors cursor-pointer" title="Paste ABC notation">
+          <button id="openPasteBtn" type="button" class="touch-btn h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0" title="Paste ABC notation" aria-label="Paste ABC notation">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-            <span class="hidden sm:inline">Paste ABC</span>
+            <span class="hidden md:inline">Paste ABC</span>
           </button>
 
           <input id="fileInput" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi,.abc,.txt,.pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
-          <button id="uploadBtn" type="button" class="h-8 px-3 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-medium inline-flex items-center gap-1.5 transition-opacity shadow-sm cursor-pointer">
+          <button id="uploadBtn" type="button" class="touch-btn h-8 px-2.5 sm:px-3 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-opacity shadow-sm cursor-pointer shrink-0" aria-label="Upload Score">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Upload Score</span>
+            <span class="hidden sm:inline">Upload Score</span>
+            <span class="sm:hidden">Upload</span>
           </button>
         </div>
       </div>
 
       <!-- Transport & Primary Control Bar -->
       <div class="border-t border-[var(--border)] bg-[var(--content)]">
-        <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="max-w-[1440px] mx-auto safe-x py-1.5 sm:py-2 flex items-center justify-between gap-2">
           <!-- Playback Transport -->
-          <div class="flex items-center gap-1.5">
-            <button id="rewindBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Jump to start (Home)" aria-label="Jump to start">
+          <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button id="rewindBtn" type="button" class="touch-btn hidden sm:flex w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] items-center justify-center transition-colors cursor-pointer" title="Jump to start (Home)" aria-label="Jump to start">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
             </button>
-            <button id="prevBarBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Previous measure (←)" aria-label="Previous measure">
+            <button id="prevBarBtn" type="button" class="touch-btn w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Previous measure (←)" aria-label="Previous measure">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             </button>
-            <button id="playBtn" type="button" class="h-8 px-3.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity shadow-sm cursor-pointer" title="Play / Pause (Space)">
+            <button id="playBtn" type="button" class="touch-btn h-8 px-3 sm:px-3.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity shadow-sm cursor-pointer" title="Play / Pause (Space)">
               <svg id="playIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               <svg id="pauseIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" class="hidden"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
               <span id="playLabel">Play</span>
             </button>
-            <button id="nextBarBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Next measure (→)" aria-label="Next measure">
+            <button id="nextBarBtn" type="button" class="touch-btn w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Next measure (→)" aria-label="Next measure">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
-            <button id="stopBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Stop and reset" aria-label="Stop">
+            <button id="stopBtn" type="button" class="touch-btn hidden sm:flex w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] items-center justify-center transition-colors cursor-pointer" title="Stop and reset" aria-label="Stop">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
             </button>
           </div>
 
           <!-- Position & Live Note Readout -->
-          <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
-            <div class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] flex items-center gap-2">
+          <div class="flex items-center gap-2 sm:gap-3 text-xs font-mono tabular-nums min-w-0">
+            <div class="px-2 sm:px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] flex items-center gap-1.5 sm:gap-2 shrink-0">
               <span class="text-[var(--muted-foreground)]">M.</span><span id="readoutMeasure" class="font-semibold text-[var(--foreground)]">1</span>
               <span class="text-[var(--border)]">·</span>
               <span id="readoutBeat" class="text-[var(--foreground)]">B1</span>
-              <span class="text-[var(--border)] hidden sm:inline">·</span>
-              <span id="readoutTime" class="text-[var(--muted-foreground)] hidden sm:inline">0:00 / 0:00</span>
+              <span class="text-[var(--border)] hidden lg:inline">·</span>
+              <span id="readoutTime" class="text-[var(--muted-foreground)] hidden lg:inline">0:00 / 0:00</span>
             </div>
-            <div id="activeNotesBadge" class="hidden md:flex items-center gap-1.5 min-w-[96px] px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">
-              <span class="w-2 h-2 rounded-full bg-[var(--primary)] opacity-60"></span>
+            <div id="activeNotesBadge" class="hidden lg:flex items-center gap-1.5 min-w-[92px] px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">
+              <span class="w-2 h-2 rounded-full bg-[var(--primary)] opacity-60 shrink-0"></span>
               <span id="activeNotesText" class="truncate max-w-[130px]">—</span>
             </div>
           </div>
 
-          <!-- Mobile Controls Drawer Toggle + Compact Primary Toggles -->
-          <div class="flex items-center gap-1.5">
-            <button id="clickPlayToggle" type="button" class="h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer" title="When enabled, clicking the score immediately plays from that position">
+          <!-- Mobile Controls Drawer Toggle + Tablet/PC Primary Toggles -->
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="clickPlayToggle" type="button" class="touch-btn hidden sm:inline-flex h-8 px-2.5 rounded-lg border text-xs font-medium items-center gap-1.5 transition-colors cursor-pointer" title="When enabled, clicking the score immediately plays from that position">
               <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
-              <span class="hidden sm:inline">Click Plays</span>
-              <span class="sm:hidden">Auto</span>
-            </button>
-
-            <button id="practiceToggleBtn" type="button" class="sm:hidden h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--foreground)] inline-flex items-center gap-1 cursor-pointer">
-              <span>Controls</span>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+              <span class="hidden md:inline">Click Plays</span>
+              <span class="md:hidden">Auto</span>
             </button>
 
             <div class="hidden sm:flex items-center gap-1.5">
-              <button id="rhToggle" type="button" class="h-8 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer" title="Toggle Right Hand (Treble)">RH</button>
-              <button id="lhToggle" type="button" class="h-8 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer" title="Toggle Left Hand (Bass)">LH</button>
-              <button id="metroToggle" type="button" class="h-8 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1" title="Toggle Metronome (M)">
+              <button id="rhToggle" type="button" class="touch-btn h-8 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer" title="Toggle Right Hand (Treble)">RH</button>
+              <button id="lhToggle" type="button" class="touch-btn h-8 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer" title="Toggle Left Hand (Bass)">LH</button>
+              <button id="metroToggle" type="button" class="touch-btn h-8 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer inline-flex items-center justify-center" title="Toggle Metronome (M)" aria-label="Toggle Metronome">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L5 20h14L12 2z"/><line x1="12" y1="14" x2="16" y2="7"/></svg>
               </button>
-              <button id="paperToggle" type="button" class="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] transition-colors cursor-pointer" title="Switch sheet music paper style">Ivory</button>
+              <button id="paperToggle" type="button" class="touch-btn h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] transition-colors cursor-pointer" title="Switch sheet music paper style">Ivory</button>
+              <button id="focusToggleBtn" type="button" class="touch-btn h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] inline-flex items-center justify-center transition-colors cursor-pointer" title="Focus score reading mode (F)" aria-label="Toggle focus mode">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              </button>
             </div>
+
+            <button id="practiceToggleBtn" type="button" class="touch-btn sm:hidden h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--foreground)] inline-flex items-center gap-1 cursor-pointer" aria-expanded="false" aria-controls="practicePanel">
+              <span>Controls</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
           </div>
         </div>
 
-        <!-- Secondary Practice Strip (Collapsible on mobile, always accessible on desktop) -->
-        <div id="practicePanel" class="hidden sm:block border-t border-[var(--border)] bg-[var(--card)]/70">
-          <div class="max-w-7xl mx-auto px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs">
-            <!-- Tempo -->
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-[var(--muted-foreground)] font-medium">Tempo</span>
-              <input id="tempoSlider" type="range" min="30" max="220" value="126" class="studio-slider w-24 sm:w-28" />
-              <span id="tempoReadout" class="font-mono tabular-nums w-16 text-[var(--foreground)]">126 BPM</span>
-              <div class="hidden md:flex items-center gap-1">
-                <button data-speed="0.5" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">50%</button>
-                <button data-speed="0.75" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">75%</button>
-                <button data-speed="1" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] cursor-pointer">100%</button>
-                <button data-speed="1.25" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">125%</button>
-              </div>
+        <!-- Secondary Practice Strip (Collapsible drawer on mobile, always accessible on iPad & PC) -->
+        <div id="practicePanel" class="hidden sm:block border-t border-[var(--border)] bg-[var(--card)]/75">
+          <div class="max-w-[1440px] mx-auto safe-x py-2 sm:py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 text-xs">
+            <!-- Mobile-only quick transport & toggles row -->
+            <div class="flex sm:hidden items-center flex-wrap gap-1.5 w-full pb-2 border-b border-[var(--border)]">
+              <button id="rewindBtnMob" type="button" class="touch-btn px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">Start</button>
+              <button id="stopBtnMob" type="button" class="touch-btn px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">Stop</button>
+              <button id="clickPlayToggleMob" type="button" class="touch-btn px-2.5 rounded-lg border text-xs font-medium cursor-pointer">Click Plays</button>
+              <button id="rhToggleMob" type="button" class="touch-btn px-2.5 rounded-lg border text-xs font-semibold cursor-pointer">RH</button>
+              <button id="lhToggleMob" type="button" class="touch-btn px-2.5 rounded-lg border text-xs font-semibold cursor-pointer">LH</button>
+              <button id="metroToggleMob" type="button" class="touch-btn px-2.5 rounded-lg border text-xs font-medium cursor-pointer">Metro</button>
+              <button id="paperToggleMob" type="button" class="touch-btn px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">Ivory</button>
             </div>
 
-            <!-- Mobile-only duplicated hand/metro/paper controls -->
-            <div class="flex sm:hidden items-center gap-1.5">
-              <button id="rhToggleMob" type="button" class="h-7 px-2 rounded border text-xs font-semibold cursor-pointer">RH</button>
-              <button id="lhToggleMob" type="button" class="h-7 px-2 rounded border text-xs font-semibold cursor-pointer">LH</button>
-              <button id="metroToggleMob" type="button" class="h-7 px-2 rounded border text-xs font-medium cursor-pointer">Metro</button>
-              <button id="paperToggleMob" type="button" class="h-7 px-2 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">Ivory</button>
+            <!-- Tempo -->
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="text-[var(--muted-foreground)] font-medium">Tempo</span>
+              <input id="tempoSlider" type="range" min="30" max="220" value="126" class="studio-slider w-28 sm:w-28" />
+              <span id="tempoReadout" class="font-mono tabular-nums whitespace-nowrap min-w-[60px] text-[var(--foreground)]">126 BPM</span>
+              <div class="flex items-center gap-1">
+                <button data-speed="0.5" class="speed-btn px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">50%</button>
+                <button data-speed="0.75" class="speed-btn px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">75%</button>
+                <button data-speed="1" class="speed-btn px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] cursor-pointer">100%</button>
+                <button data-speed="1.25" class="speed-btn px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">125%</button>
+              </div>
             </div>
 
             <!-- Loop A-B -->
             <div class="flex items-center gap-1.5">
-              <button id="loopToggle" type="button" class="h-6 px-2 rounded border text-xs font-medium transition-colors cursor-pointer" title="Toggle Loop range (L)">Loop</button>
+              <button id="loopToggle" type="button" class="h-7 px-2.5 rounded border text-xs font-medium transition-colors cursor-pointer" title="Toggle Loop range (L)">Loop</button>
               <span class="text-[var(--muted-foreground)]">M.</span>
-              <input id="loopStart" type="number" min="1" value="1" class="w-12 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-center font-mono tabular-nums text-xs text-[var(--foreground)]" aria-label="Loop start measure" />
+              <input id="loopStart" type="number" min="1" value="1" inputmode="numeric" class="w-12 h-7 px-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-center font-mono tabular-nums text-xs text-[var(--foreground)]" aria-label="Loop start measure" />
               <span class="text-[var(--muted-foreground)]">–</span>
-              <input id="loopEnd" type="number" min="1" value="4" class="w-12 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-center font-mono tabular-nums text-xs text-[var(--foreground)]" aria-label="Loop end measure" />
+              <input id="loopEnd" type="number" min="1" value="4" inputmode="numeric" class="w-12 h-7 px-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-center font-mono tabular-nums text-xs text-[var(--foreground)]" aria-label="Loop end measure" />
             </div>
 
-            <!-- Instrument & Volume & Zoom -->
+            <!-- Instrument, Sustain, Volume & Zoom -->
             <div class="flex items-center gap-3 flex-wrap">
               <div class="flex items-center gap-1.5">
                 <span class="text-[var(--muted-foreground)]">Tone</span>
-                <select id="toneSelect" class="h-6 rounded border border-[var(--border)] bg-[var(--card)] px-1.5 text-xs text-[var(--foreground)] cursor-pointer">
+                <select id="toneSelect" class="h-7 rounded border border-[var(--border)] bg-[var(--card)] px-1.5 text-xs text-[var(--foreground)] cursor-pointer">
                   <option value="grand">Concert Grand</option>
                   <option value="felt">Warm Felt</option>
                   <option value="electric">Soft Electric</option>
                 </select>
               </div>
               <label class="flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)]" title="Sustain pedal resonance">
-                <input id="sustainCheck" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer" />
+                <input id="sustainCheck" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span>Sustain</span>
               </label>
-              <div class="hidden lg:flex items-center gap-1.5">
+              <div class="flex items-center gap-1.5">
                 <span class="text-[var(--muted-foreground)]">Vol</span>
-                <input id="volSlider" type="range" min="0" max="100" value="82" class="studio-slider w-16" />
+                <input id="volSlider" type="range" min="0" max="100" value="82" class="studio-slider w-16" aria-label="Master volume" />
               </div>
               <div class="flex items-center gap-1">
-                <button id="zoomOutBtn" type="button" class="w-6 h-6 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] font-mono cursor-pointer" title="Zoom out score">−</button>
+                <button id="zoomOutBtn" type="button" class="w-7 h-7 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] font-mono cursor-pointer" title="Zoom out score" aria-label="Zoom out score">−</button>
                 <span id="zoomReadout" class="font-mono tabular-nums w-10 text-center text-[var(--muted-foreground)]">100%</span>
-                <button id="zoomInBtn" type="button" class="w-6 h-6 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] font-mono cursor-pointer" title="Zoom in score">+</button>
+                <button id="zoomInBtn" type="button" class="w-7 h-7 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] font-mono cursor-pointer" title="Zoom in score" aria-label="Zoom in score">+</button>
               </div>
             </div>
           </div>
         </div>
 
         <!-- Slim Interactive Progress Scrubber -->
-        <div class="relative h-2 bg-[var(--secondary)] cursor-pointer group" id="progressBar" title="Click or drag to seek">
+        <div class="relative h-2.5 sm:h-2 bg-[var(--secondary)] cursor-pointer group" id="progressBar" title="Click or drag to seek">
           <div id="progressLoop" class="absolute top-0 bottom-0 hidden" style="background: color-mix(in srgb, var(--primary) 26%, transparent);"></div>
           <div id="progressFill" class="absolute left-0 top-0 bottom-0 bg-[var(--primary)] transition-none" style="width: 0%;"></div>
-          <div id="progressHandle" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[var(--primary)] border-2 border-[var(--card)] shadow opacity-0 group-hover:opacity-100 transition-opacity" style="left: 0%;"></div>
+          <div id="progressHandle" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 sm:w-3 sm:h-3 rounded-full bg-[var(--primary)] border-2 border-[var(--card)] shadow opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity" style="left: 0%;"></div>
         </div>
       </div>
     </header>
 
     <!-- Main Score Viewport -->
-    <main class="max-w-7xl w-full mx-auto px-3 sm:px-5 pt-4 pb-3 flex-1 min-w-0">
+    <main class="max-w-[1440px] w-full mx-auto safe-x pt-3 sm:pt-4 pb-3 flex-1 min-w-0">
 
       <!-- Contextual Notice Banner (for upload errors, PDF/image info, etc.) -->
       <div id="statusBanner" class="hidden mb-3 rounded-xl border px-3.5 py-2.5 text-xs flex items-start justify-between gap-3">
@@ -391,25 +460,25 @@
       <!-- Score Sheet Paper Container -->
       <section id="scorePaper" class="paper-ivory rounded-2xl overflow-hidden">
         <!-- Score Header inside the engraved sheet -->
-        <div class="px-5 sm:px-8 pt-6 pb-3 border-b flex flex-wrap items-end justify-between gap-3" style="border-color: var(--score-border);">
+        <div class="px-4 sm:px-8 pt-5 sm:pt-6 pb-3 border-b flex flex-wrap items-end justify-between gap-2.5" style="border-color: var(--score-border);">
           <div class="min-w-0">
-            <h2 id="scoreTitle" class="score-serif text-xl sm:text-2xl font-bold tracking-tight leading-snug" style="color: var(--score-ink);">Für Elise</h2>
+            <h2 id="scoreTitle" class="score-serif text-lg sm:text-2xl font-bold tracking-tight leading-snug" style="color: var(--score-ink);">Für Elise</h2>
             <p id="scoreSubtitle" class="score-serif italic text-xs sm:text-sm mt-0.5" style="color: var(--score-muted);">Ludwig van Beethoven · WoO 59 (Opening)</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums" style="color: var(--score-muted);">
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-mono tabular-nums" style="color: var(--score-muted);">
             <span id="metaKey" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">A minor</span>
             <span id="metaTime" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">3/8</span>
             <span id="metaMeasures" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">16 bars</span>
             <span id="metaNotes" class="px-2 py-0.5 rounded border hidden sm:inline" style="border-color: var(--score-border);">0 notes</span>
-            <span id="metaSource" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">Demo · ABC</span>
+            <span id="metaSource" class="px-2 py-0.5 rounded border hidden md:inline" style="border-color: var(--score-border);">Demo · ABC</span>
           </div>
         </div>
 
         <!-- Subtle Click Hint Bar -->
-        <div class="px-5 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--score-muted); border-bottom: 1px dashed var(--score-border);">
+        <div class="px-4 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--score-muted); border-bottom: 1px dashed var(--score-border);">
           <div class="flex items-center gap-2">
-            <span>Click any note or measure to jump &amp; play from there.</span>
-            <span class="hidden md:inline opacity-70">Shortcuts: Space play/pause · ←/→ bar · Home start · M metronome · L loop</span>
+            <span>Tap or click any note or measure to play from there.</span>
+            <span class="hidden lg:inline opacity-70">Shortcuts: Space play/pause · ←/→ bar · Home start · M metronome · L loop · F focus</span>
           </div>
           <div class="flex items-center gap-3">
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--score-note-active);"></span>RH</span>
@@ -418,14 +487,14 @@
         </div>
 
         <!-- Engraved Grand-Staff SVG Area -->
-        <div id="scoreScrollArea" class="relative overflow-x-auto thin-scroll px-2 sm:px-6 py-4">
+        <div id="scoreScrollArea" class="relative overflow-x-auto thin-scroll px-1.5 sm:px-5 lg:px-7 py-3 sm:py-4">
           <div id="scoreSvgWrap" class="relative mx-auto"></div>
-          <!-- Floating hover pitch/measure readout -->
+          <!-- Floating hover pitch/measure readout (desktop fine pointers) -->
           <div id="hoverTooltip" class="pointer-events-none fixed z-40 hidden px-2 py-1 rounded-md text-xs font-mono tabular-nums shadow-md border" style="background: var(--card); color: var(--foreground); border-color: var(--border);"></div>
         </div>
 
         <!-- Optional Uploaded Reference Image Notice (when user drops PDF/PNG/JPG) -->
-        <div id="imagePreviewWrap" class="hidden border-t px-5 sm:px-8 py-4" style="border-color: var(--score-border);">
+        <div id="imagePreviewWrap" class="hidden border-t px-4 sm:px-8 py-4" style="border-color: var(--score-border);">
           <div class="flex items-center justify-between gap-2 mb-2">
             <span class="text-xs font-medium" style="color: var(--score-ink);">Reference Score Sheet</span>
             <button id="closeImagePreviewBtn" type="button" class="text-xs underline cursor-pointer" style="color: var(--score-muted);">Remove reference</button>
@@ -435,9 +504,9 @@
       </section>
 
       <!-- Supported Formats Footer Info -->
-      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] px-1">
+      <div id="formatFooter" class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] px-1">
         <div>
-          Playable score formats: <span class="font-mono text-[var(--foreground)]">.musicxml</span>, <span class="font-mono text-[var(--foreground)]">.xml</span>, <span class="font-mono text-[var(--foreground)]">.mxl</span>, <span class="font-mono text-[var(--foreground)]">.mid</span>, <span class="font-mono text-[var(--foreground)]">.midi</span>, <span class="font-mono text-[var(--foreground)]">.abc</span> — processed 100% locally in your browser.
+          Playable formats: <span class="font-mono text-[var(--foreground)]">.musicxml</span>, <span class="font-mono text-[var(--foreground)]">.xml</span>, <span class="font-mono text-[var(--foreground)]">.mxl</span>, <span class="font-mono text-[var(--foreground)]">.mid</span>, <span class="font-mono text-[var(--foreground)]">.midi</span>, <span class="font-mono text-[var(--foreground)]">.abc</span> — processed 100% locally.
         </div>
         <button id="autoScrollToggle" type="button" class="inline-flex items-center gap-1.5 hover:text-[var(--foreground)] cursor-pointer transition-colors">
           <span id="autoScrollDot" class="w-2 h-2 rounded-full bg-[var(--primary)]"></span>
@@ -446,24 +515,34 @@
       </div>
     </main>
 
-    <!-- Synchronized Interactive Piano Keyboard -->
-    <section class="sticky bottom-0 z-20 border-t border-[var(--border)] bg-[var(--card)]/95 shadow-lg" style="backdrop-filter: blur(8px);">
-      <div class="max-w-7xl mx-auto px-2 sm:px-5 pt-2 pb-2.5">
-        <div class="flex items-center justify-between gap-2 mb-1.5 px-1 text-xs">
-          <div class="flex items-center gap-2 text-[var(--muted-foreground)]">
-            <span class="font-medium text-[var(--foreground)]">Piano Keyboard</span>
+    <!-- Synchronized Interactive Piano Keyboard (Collapsible + Multi-touch + Safe Area) -->
+    <section id="pianoDock" class="sticky bottom-0 z-20 border-t border-[var(--border)] bg-[var(--card)]/95 shadow-lg" style="backdrop-filter: blur(8px);">
+      <div class="max-w-[1440px] mx-auto safe-x safe-bottom pt-1.5">
+        <div class="flex items-center justify-between gap-2 pb-1.5 text-xs">
+          <div class="flex items-center gap-2 text-[var(--muted-foreground)] min-w-0">
+            <button id="pianoDockToggle" type="button" class="inline-flex items-center gap-1.5 font-medium text-[var(--foreground)] hover:text-[var(--primary)] cursor-pointer transition-colors" aria-expanded="true" aria-controls="pianoDockBody">
+              <svg id="pianoChevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="transition-transform"><polyline points="6 9 12 15 18 9"/></svg>
+              <span>Piano</span>
+            </button>
             <span id="pianoRangeLabel" class="font-mono tabular-nums">C2–C6</span>
-            <span class="hidden sm:inline opacity-70">· Click or drag keys to audition</span>
+            <span class="hidden md:inline opacity-70">· Tap or drag keys (multi-touch chords supported)</span>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div id="pianoNavBtns" class="flex items-center gap-1">
+              <button id="pianoLeftBtn" type="button" class="h-6 w-6 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center cursor-pointer" title="Scroll keyboard left" aria-label="Scroll piano left">‹</button>
+              <button id="pianoCenterBtn" type="button" class="h-6 px-2 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] text-xs cursor-pointer" title="Center keyboard on active range">Center</button>
+              <button id="pianoRightBtn" type="button" class="h-6 w-6 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center cursor-pointer" title="Scroll keyboard right" aria-label="Scroll piano right">›</button>
+            </div>
             <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
               <input id="keyLabelsCheck" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer" />
-              <span>Labels</span>
+              <span class="hidden sm:inline">Labels</span>
             </label>
           </div>
         </div>
-        <div id="pianoScroll" class="overflow-x-auto thin-scroll pb-1">
-          <div id="pianoKeys" class="piano-bed relative flex mx-auto select-none" style="height: 112px; width: fit-content;"></div>
+        <div id="pianoDockBody">
+          <div id="pianoScroll" class="overflow-x-auto thin-scroll pb-0.5">
+            <div id="pianoKeys" class="piano-bed relative flex mx-auto select-none" style="height: 110px; width: fit-content;"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -664,6 +743,104 @@ V:2 clef=bass
 C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, C,G,E,G, |
 E,G,C,G, F,A,D,A, | C,G,E,G, G,,G,F,G, | E,G,C,G, F,A,D,A, | C,G,E,G, G,,G,F,G, |
 C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
+    },
+    'ode-to-joy': {
+      abc: `X:5
+T:Ode to Joy
+C:Ludwig van Beethoven · Symphony No. 9
+M:4/4
+L:1/8
+Q:1/4=116
+K:C
+V:1 clef=treble
+E2E2 F2G2 | G2F2 E2D2 | C2C2 D2E2 | E3D D4 |
+E2E2 F2G2 | G2F2 E2D2 | C2C2 D2E2 | D3C C4 |
+D2D2 E2C2 | D2EF E2C2 | D2EF E2D2 | C2D2 G,4 |
+E2E2 F2G2 | G2F2 E2D2 | C2C2 D2E2 | D3C C4 ||
+V:2 clef=bass
+C,G,E,G, C,G,E,G, | G,,G,F,G, C,G,E,G, | C,G,E,G, F,A,C,G, | G,,D,G,D, G,,D,G,D, |
+C,G,E,G, C,G,E,G, | G,,G,F,G, C,G,E,G, | C,G,E,G, F,A,C,G, | G,,D,F,G, [C,E,G,]4 |
+G,,G,B,G, C,G,E,G, | G,,G,B,G, C,G,E,G, | G,,G,B,G, C,G,E,G, | F,A,D,^F, [G,,D,G,]4 |
+C,G,E,G, C,G,E,G, | G,,G,F,G, C,G,E,G, | C,G,E,G, F,A,C,G, | G,,D,F,G, [C,E,G,]4 ||`
+    },
+    'canon-in-d': {
+      abc: `X:6
+T:Canon in D
+C:Johann Pachelbel · Theme & Variation (Excerpt)
+M:4/4
+L:1/8
+Q:1/4=84
+K:D
+V:1 clef=treble
+[f4a4] [e4a4] | [d4f4] [c4f4] | [B4d4] [A4d4] | [B4d4] [c4e4] |
+[f2a2d2] z2 [e2a2c2] z2 | [d2f2b2] z2 [c2f2a2] z2 | [B2d2g2] z2 [A2d2f2] z2 | [B2d2g2] z2 [c2e2a2] z2 |
+f2e2 d2c2 | B2A2 B2c2 | d2f2 e2a2 | g2f2 [e2d2] d2 ||
+V:2 clef=bass
+D,2A,2 D,2A,2 | A,,2E,2 A,,2E,2 | B,,2F,2 B,,2F,2 | ^F,,2C,2 ^F,,2C,2 |
+D,2A,2 D,2A,2 | A,,2E,2 A,,2E,2 | B,,2F,2 B,,2F,2 | ^F,,2C,2 ^F,,2C,2 |
+G,,2D,2 G,,2D,2 | D,2A,2 D,2A,2 | G,,2D,2 G,,2D,2 | A,,2E,2 [D,,D,F,A,]4 ||`
+    },
+    'turkish-march': {
+      abc: `X:7
+T:Turkish March (Rondo Alla Turca)
+C:Wolfgang Amadeus Mozart · K. 331 (Opening)
+M:2/4
+L:1/16
+Q:1/4=118
+K:Am
+V:1 clef=treble
+BA^GA | c2z2 dcBc | e2z2 fe^de | ba^ga ba^ga | c'4 a2z2 |
+b2a2 g2a2 | b2a2 g2a2 | b2a2 g2^f2 | e4 BA^GA |
+c2z2 dcBc | e2z2 fe^de | ba^ga ba^ga | [c'4e'4] [a2c'2]z2 ||
+V:2 clef=bass
+z4 | A,,2[E,A,C]2 A,,2[E,A,C]2 | A,,2[E,A,C]2 A,,2[E,A,C]2 | A,,2[E,A,C]2 A,,2[E,A,C]2 | A,,2[E,A,C]2 A,,2z2 |
+E,,2[E,G,B,]2 E,,2[E,G,B,]2 | E,,2[E,G,B,]2 E,,2[E,G,B,]2 | E,,2[E,G,B,]2 B,,2[^D,^F,A,]2 | E,,2[E,G,B,]2 E,,2z2 |
+A,,2[E,A,C]2 A,,2[E,A,C]2 | A,,2[E,A,C]2 A,,2[E,A,C]2 | A,,2[E,A,C]2 A,,2[E,A,C]2 | A,,2[E,A,C]2 [A,,E,A,]2z2 ||`
+    },
+    'moonlight': {
+      abc: `X:8
+T:Moonlight Sonata, Op. 27 No. 2
+C:Ludwig van Beethoven · Adagio sostenuto (Opening)
+M:12/8
+L:1/8
+Q:3/8=50
+K:C#m
+V:1 clef=treble
+Gce Gce Gce Gce | Gce Gce Gce Gce | Ace Ace A=df Adf | G^Bf Gce Gcd ^FBd |
+[Eg]ce Gce Gce [Gg]ce | [Gg]ce [Gg]ce [Ga]ce [Gg]ce | [Af]ce [Af]ce [Be]df [Be]df | [Ge]ce [Gc]ce [G^B]6 ||
+V:2 clef=bass
+[C,,C,]12 | [B,,,B,,]12 | [A,,,A,,]6 [^F,,,^F,,]6 | [G,,,G,,]6 [G,,,G,,]6 |
+[C,,C,]12 | [B,,,B,,]12 | [A,,,A,,]6 [G,,,G,,]6 | [C,,C,]6 [G,,,G,,]6 ||`
+    },
+    'clair-de-lune': {
+      abc: `X:9
+T:Clair de Lune
+C:Claude Debussy · Suite bergamasque (Opening)
+M:9/8
+L:1/8
+Q:3/8=54
+K:Db
+V:1 clef=treble
+z3 [df]3 [Bd]3 | [Af]3 [Ge]3 [Af]3 | [Fd]3 [Ec]3 [Fd]3 | [Af]3 [Ge]3 [Bd]3 |
+z3 [fa]3 [df]3 | [ca]3 [Bg]3 [Af]3 | [Ge]3 [Fd]3 [Ec]3 | [Fd]6 [Af]3 ||
+V:2 clef=bass
+[F,A,]6 [D,F,]3 | [E,G,]6 [D,F,]3 | [D,F,]6 [A,,C,]3 | [E,G,]6 [G,B,]3 |
+[D,F,]6 [B,,D,]3 | [F,A,]6 [E,G,]3 | [C,E,]6 [A,,C,]3 | [D,F,A,]9 ||`
+    },
+    'nocturne-eb': {
+      abc: `X:10
+T:Nocturne in E-flat Major, Op. 9 No. 2
+C:Frédéric Chopin · Andante (Opening)
+M:12/8
+L:1/8
+Q:3/8=48
+K:Eb
+V:1 clef=treble
+B | g6 f3 g2f | e3 B3 g3 c3 | a6 g3 f2e | d3 c3 B3 z2B |
+g6 f3 g2f | e3 B3 g3 e3 | b3 a3 g3 f3 | e9 z2 ||
+V:2 clef=bass
+z | E,,[G,B,][E,G,B,] E,,[G,B,][E,G,B,] E,,[G,B,][E,G,B,] B,,[F,A,][D,F,A,] | E,,[G,B,][E,G,B,] E,,[G,B,][E,G,B,] C,[G,C][E,G,C] C,[G,C][E,G,C] | F,,[A,C][F,A,C] F,,[A,C][F,A,C] B,,[F,A,][D,F,A,] B,,[F,A,][D,F,A,] | E,,[G,B,][E,G,B,] A,,[A,C][E,A,C] E,,[G,B,][E,G,B,] E,,2z |
+E,,[G,B,][E,G,B,] E,,[G,B,][E,G,B,] E,,[G,B,][E,G,B,] B,,[F,A,][D,F,A,] | E,,[G,B,][E,G,B,] E,,[G,B,][E,G,B,] C,[G,C][E,G,C] C,[G,C][E,G,C] | F,,[A,C][F,A,C] B,,[F,A,][D,F,A,] E,,[G,B,][E,G,B,] B,,[F,A,][D,F,A,] | [E,,E,G,B,]9 z2 ||`
     }
   };
 
@@ -811,6 +988,14 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
       else return ms[mid];
     }
     return ms[0];
+  }
+
+  function getBeatLenTicks(measure) {
+    const num = (measure && measure.num) || 4;
+    const den = (measure && measure.den) || 4;
+    if (den === 8 && num > 3 && num % 3 === 0) return PPQ * 1.5; // 6/8, 9/8, 12/8 -> dotted-quarter pulse
+    if (den === 8 && num === 3) return PPQ * 0.5;                // 3/8 -> eighth-note pulse
+    return PPQ * (4 / den);
   }
 
   // =========================================================================
@@ -1816,8 +2001,10 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
       const headerWidthFirst = 58 + keySigWidth + 28; // brace + clef + key + time
       const headerWidthCont  = 54 + keySigWidth + 6;  // brace + clef + key
 
-      // Choose logical system width respecting zoom
-      const baseW = Math.max(540, Math.min(1120, Math.floor((availableWidth - 16) / this.zoom)));
+      // Choose logical system width respecting zoom and device class (Phone / iPad / PC)
+      const isNarrowPhone = availableWidth < 460;
+      const minW = isNarrowPhone ? 310 : 480;
+      const baseW = Math.max(minW, Math.min(1320, Math.floor((availableWidth - 12) / this.zoom)));
       const logicalW = baseW;
 
       // Measure density weight so fast bars get proportionally more horizontal room
@@ -1829,11 +2016,16 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
         return uniqTicks.size;
       });
       const avgDensity = measureCounts.reduce((a, b) => a + b, 0) / Math.max(1, measureCounts.length);
-      const measuresPerSystem = logicalW < 640
-        ? 2
-        : (logicalW < 840 || avgDensity >= 10)
-          ? 3
-          : 4;
+      let measuresPerSystem;
+      if (logicalW < 420) {
+        measuresPerSystem = 1;
+      } else if (logicalW < 680) {
+        measuresPerSystem = avgDensity >= 11 ? 1 : 2;
+      } else if (logicalW < 920) {
+        measuresPerSystem = avgDensity >= 10 ? 2 : 3;
+      } else {
+        measuresPerSystem = avgDensity >= 10 ? 3 : 4;
+      }
       const measureWeights = measureCounts.map(cnt => Math.max(3, Math.min(20, cnt * 1.15 + 3.5)));
 
       // Group measures into systems
@@ -2410,6 +2602,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
       const findSys = (y) => this.systems.find(s => y >= s.topY && y <= s.bottomY) || null;
 
       svg.addEventListener('pointermove', (ev) => {
+        if (ev.pointerType === 'touch') return;
         const { x, y } = getSvgCoords(ev);
         const sys = findSys(y);
         const noteG = ev.target.closest?.('.note-group');
@@ -2437,7 +2630,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
         sys.hoverLine.setAttribute('visibility', 'visible');
 
         const m = findMeasureAtTick(this.score, targetTick);
-        const beatLen = PPQ * (4 / (m.den || 4));
+        const beatLen = getBeatLenTicks(m);
         const beat = Math.floor((targetTick - m.startTick) / beatLen) + 1;
         hoverTooltip.textContent = `M.${m.index} · B${beat}${noteText}`;
         hoverTooltip.style.left = `${Math.min(window.innerWidth - 130, ev.clientX + 12)}px`;
@@ -2490,14 +2683,14 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
       this.onUserPlay = onUserPlay;
       this.keyEls = new Map();
       this.showLabels = true;
-      this.isDragging = false;
-      this.lastDragMidi = null;
+      this.activePointers = new Map(); // pointerId -> midi (multi-touch chord support!)
       this.activeScoreKeys = new Set();
+      this.whiteW = 28;
+      this.lastAutoScrollMs = 0;
 
-      window.addEventListener('pointerup', () => {
-        this.isDragging = false;
-        this.lastDragMidi = null;
-      });
+      const clearPtr = (e) => { this.activePointers.delete(e.pointerId); };
+      window.addEventListener('pointerup', clearPtr);
+      window.addEventListener('pointercancel', clearPtr);
     }
 
     buildForScore(score) {
@@ -2521,8 +2714,17 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
         if (!BLACK_SEMITONES.has(m % 12)) whiteKeys.push(m);
       }
 
-      const whiteW = whiteKeys.length > 36 ? 22 : whiteKeys.length > 29 ? 26 : 30;
+      const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      const vw = this.scrollEl.clientWidth || window.innerWidth || 900;
+      const fitW = Math.floor(vw / Math.max(1, whiteKeys.length));
+      // On touch devices keep keys wide enough for comfortable finger taps; on PC fit cleanly when possible
+      const whiteW = isCoarse
+        ? Math.max(30, Math.min(38, fitW))
+        : Math.max(whiteKeys.length > 36 ? 22 : whiteKeys.length > 29 ? 26 : 30, Math.min(36, fitW));
+      this.whiteW = whiteW;
       const blackW = Math.round(whiteW * 0.62);
+      const keyH = isCoarse ? 114 : 104;
+      const blackH = Math.round(keyH * 0.61);
       const whiteIdxByMidi = new Map();
 
       whiteKeys.forEach((midi, idx) => {
@@ -2531,7 +2733,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
         btn.type = 'button';
         btn.className = 'piano-key-white cursor-pointer flex items-end justify-center pb-1.5';
         btn.style.width = `${whiteW}px`;
-        btn.style.height = '106px';
+        btn.style.height = `${keyH}px`;
         btn.setAttribute('aria-label', midiToLabel(midi, 0));
         btn.dataset.midi = String(midi);
 
@@ -2556,7 +2758,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
         btn.type = 'button';
         btn.className = 'piano-key-black cursor-pointer';
         btn.style.width = `${blackW}px`;
-        btn.style.height = '65px';
+        btn.style.height = `${blackH}px`;
         btn.style.left = `${(idx + 1) * whiteW - Math.round(blackW / 2)}px`;
         btn.setAttribute('aria-label', midiToLabel(m, 0));
         btn.dataset.midi = String(m);
@@ -2566,6 +2768,37 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
       }
 
       this.container.style.width = `${whiteKeys.length * whiteW}px`;
+      this.container.style.height = `${keyH + 4}px`;
+
+      // Center keyboard gently on Middle C or score median pitch after layout
+      requestAnimationFrame(() => {
+        const targetMidi = (score && score.notes.length)
+          ? score.notes[Math.floor(score.notes.length / 2)].midi
+          : 60;
+        this.centerOnMidi(targetMidi, false);
+        this.updateNavVisibility();
+      });
+    }
+
+    updateNavVisibility() {
+      const nav = document.getElementById('pianoNavBtns');
+      if (!nav) return;
+      const overflows = this.scrollEl.scrollWidth > this.scrollEl.clientWidth + 8;
+      nav.classList.toggle('hidden', !overflows);
+      nav.classList.toggle('flex', overflows);
+    }
+
+    centerOnMidi(midi, smooth = true) {
+      const el = this.keyEls.get(midi) || this.keyEls.get(60);
+      if (!el || this.scrollEl.scrollWidth <= this.scrollEl.clientWidth + 2) return;
+      const keyCenter = el.offsetLeft + el.offsetWidth / 2;
+      const left = Math.max(0, keyCenter - this.scrollEl.clientWidth / 2);
+      this.scrollEl.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+    }
+
+    scrollByOctave(dir) {
+      const step = this.whiteW * 7 * dir;
+      this.scrollEl.scrollBy({ left: step, behavior: 'smooth' });
     }
 
     bindKey(el, midi) {
@@ -2576,19 +2809,18 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
       };
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        this.isDragging = true;
-        this.lastDragMidi = midi;
+        this.activePointers.set(e.pointerId, midi);
         trigger();
       });
-      el.addEventListener('pointerenter', () => {
-        if (this.isDragging && this.lastDragMidi !== midi) {
-          this.lastDragMidi = midi;
+      el.addEventListener('pointerenter', (e) => {
+        if (this.activePointers.has(e.pointerId) && this.activePointers.get(e.pointerId) !== midi) {
+          this.activePointers.set(e.pointerId, midi);
           trigger();
         }
       });
     }
 
-    updateActiveNotes(activeNotes) {
+    updateActiveNotes(activeNotes, autoCenter = false) {
       for (const midi of this.activeScoreKeys) {
         const el = this.keyEls.get(midi);
         if (el) el.classList.remove('active-rh', 'active-lh');
@@ -2599,6 +2831,26 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
         if (el) {
           el.classList.add(n.hand === 0 ? 'active-rh' : 'active-lh');
           this.activeScoreKeys.add(n.midi);
+        }
+      }
+
+      // Gently nudge keyboard on phones/iPads if currently playing notes fall off-screen
+      if (autoCenter && activeNotes.length && this.scrollEl.scrollWidth > this.scrollEl.clientWidth + 8) {
+        const now = performance.now();
+        if (now - this.lastAutoScrollMs > 450) {
+          const avgMidi = activeNotes.reduce((s, n) => s + n.midi, 0) / activeNotes.length;
+          const nearest = activeNotes.reduce((best, n) => Math.abs(n.midi - avgMidi) < Math.abs(best.midi - avgMidi) ? n : best, activeNotes[0]);
+          const el = this.keyEls.get(nearest.midi);
+          if (el) {
+            const viewL = this.scrollEl.scrollLeft;
+            const viewR = viewL + this.scrollEl.clientWidth;
+            const kL = el.offsetLeft;
+            const kR = kL + el.offsetWidth;
+            if (kL < viewL + 24 || kR > viewR - 24) {
+              this.lastAutoScrollMs = now;
+              this.centerOnMidi(nearest.midi, true);
+            }
+          }
         }
       }
     }
@@ -2682,6 +2934,8 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
     };
 
     setPill($('clickPlayToggle'), state.clickPlays, '--primary');
+    setPill($('clickPlayToggleMob'), state.clickPlays, '--primary');
+    setPill($('focusToggleBtn'), document.body.classList.contains('focus-mode'), '--primary');
     setPill($('rhToggle'), !state.mutedRH, '--primary');
     setPill($('rhToggleMob'), !state.mutedRH, '--primary');
     setPill($('lhToggle'), !state.mutedLH, '--chart-2');
@@ -2737,7 +2991,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
   function updateReadouts(tick, activeNotes = []) {
     if (!state.score || !state.converter) return;
     const m = findMeasureAtTick(state.score, tick);
-    const beatLen = PPQ * (4 / (m.den || 4));
+    const beatLen = getBeatLenTicks(m);
     const beat = Math.floor(Math.max(0, tick - m.startTick) / beatLen) + 1;
     $('readoutMeasure').textContent = String(m.index);
     $('readoutBeat').textContent = `B${beat}`;
@@ -2823,7 +3077,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
     if (state.nextNoteIdx === -1) state.nextNoteIdx = state.score.notes.length;
 
     const m = findMeasureAtTick(state.score, tick);
-    const beatLen = PPQ * (4 / (m.den || 4));
+    const beatLen = getBeatLenTicks(m);
     const offsetBeats = Math.ceil(Math.max(0, tick - m.startTick) / beatLen);
     state.nextMetroTick = m.startTick + offsetBeats * beatLen;
   }
@@ -2877,7 +3131,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
           const mCtxTime = state.anchorCtxTime + (mSec - state.anchorSec);
           if (mCtxTime > horizonCtx) break;
           const mObj = findMeasureAtTick(state.score, state.nextMetroTick);
-          const beatLen = PPQ * (4 / (mObj.den || 4));
+          const beatLen = getBeatLenTicks(mObj);
           const isDown = Math.abs(state.nextMetroTick - mObj.startTick) < 4;
           piano.playClick(isDown, mCtxTime);
           state.nextMetroTick += beatLen;
@@ -2913,7 +3167,7 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
       const act = getActiveNotesAtTick(curTick);
       renderer.updatePlayhead(curTick, state.autoScroll);
       renderer.updateActiveNotes(act);
-      keyboard.updateActiveNotes(act);
+      keyboard.updateActiveNotes(act, true);
       updateReadouts(curTick, act);
       state.rafId = requestAnimationFrame(frame);
     };
@@ -3077,23 +3331,32 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
     else startPlayback();
   });
 
-  $('stopBtn').addEventListener('click', () => {
+  const doStop = () => {
     pausePlayback(true);
     state.playheadTick = 0;
     renderer.updatePlayhead(0, true);
     renderer.updateActiveNotes([]);
     keyboard.updateActiveNotes([]);
     updateReadouts(0, []);
-  });
+  };
+  const doRewind = () => seekToTick(0, false);
+  const toggleClickPlay = () => { state.clickPlays = !state.clickPlays; syncToggleButtons(); };
+  const toggleFocusMode = () => {
+    document.body.classList.toggle('focus-mode');
+    syncToggleButtons();
+    setTimeout(() => renderScore(), 60);
+  };
 
-  $('rewindBtn').addEventListener('click', () => seekToTick(0, false));
+  $('stopBtn').addEventListener('click', doStop);
+  $('stopBtnMob').addEventListener('click', doStop);
+  $('rewindBtn').addEventListener('click', doRewind);
+  $('rewindBtnMob').addEventListener('click', doRewind);
   $('prevBarBtn').addEventListener('click', () => jumpByMeasure(-1));
   $('nextBarBtn').addEventListener('click', () => jumpByMeasure(1));
 
-  $('clickPlayToggle').addEventListener('click', () => {
-    state.clickPlays = !state.clickPlays;
-    syncToggleButtons();
-  });
+  $('clickPlayToggle').addEventListener('click', toggleClickPlay);
+  $('clickPlayToggleMob').addEventListener('click', toggleClickPlay);
+  $('focusToggleBtn').addEventListener('click', toggleFocusMode);
 
   const toggleRH = () => { state.mutedRH = !state.mutedRH; renderScore(); syncToggleButtons(); };
   const toggleLH = () => { state.mutedLH = !state.mutedLH; renderScore(); syncToggleButtons(); };
@@ -3114,7 +3377,30 @@ C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
   $('paperToggleMob').addEventListener('click', togglePaper);
 
   $('practiceToggleBtn').addEventListener('click', () => {
-    $('practicePanel').classList.toggle('hidden');
+    const isHidden = $('practicePanel').classList.toggle('hidden');
+    $('practiceToggleBtn').setAttribute('aria-expanded', String(!isHidden));
+  });
+
+  // Collapsible piano keyboard dock (great for reading on phones & iPads)
+  $('pianoDockToggle').addEventListener('click', () => {
+    if (document.body.classList.contains('focus-mode')) {
+      document.body.classList.remove('focus-mode');
+      $('pianoDockBody').classList.remove('hidden');
+      syncToggleButtons();
+      setTimeout(() => { keyboard.buildForScore(state.score); renderScore(); }, 60);
+      return;
+    }
+    const isHidden = $('pianoDockBody').classList.toggle('hidden');
+    $('pianoDockToggle').setAttribute('aria-expanded', String(!isHidden));
+    $('pianoChevron').style.transform = isHidden ? 'rotate(-90deg)' : '';
+    if (!isHidden) requestAnimationFrame(() => keyboard.updateNavVisibility());
+  });
+  $('pianoLeftBtn').addEventListener('click', () => keyboard.scrollByOctave(-1));
+  $('pianoRightBtn').addEventListener('click', () => keyboard.scrollByOctave(1));
+  $('pianoCenterBtn').addEventListener('click', () => {
+    const act = getActiveNotesAtTick(state.playheadTick);
+    const target = act.length ? act[0].midi : (state.score && state.score.notes.length ? state.score.notes[Math.floor(state.score.notes.length / 2)].midi : 60);
+    keyboard.centerOnMidi(target, true);
   });
 
   $('tempoSlider').addEventListener('input', (e) => {
@@ -3267,15 +3553,30 @@ G,4 B,4 | C4 A,4 | D4 D,4 | [G,,G,]8 ||`;
       state.loopEnabled = !state.loopEnabled;
       renderScore();
       syncToggleButtons();
+    } else if (e.key === 'f' || e.key === 'F') {
+      toggleFocusMode();
     }
   });
 
-  // Responsive reflow on resize
+  // Responsive reflow on resize, split-screen, and tablet/phone rotation
   let resizeTimer = null;
-  window.addEventListener('resize', () => {
+  let lastScoreWidth = 0;
+  const scheduleReflow = () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => renderScore(), 140);
-  });
+    resizeTimer = setTimeout(() => {
+      const w = $('scoreScrollArea').clientWidth || 0;
+      if (Math.abs(w - lastScoreWidth) > 4 || !renderer.svg) {
+        lastScoreWidth = w;
+        renderScore();
+      }
+      keyboard.buildForScore(state.score);
+    }, 120);
+  };
+  window.addEventListener('resize', scheduleReflow);
+  window.addEventListener('orientationchange', () => setTimeout(scheduleReflow, 180));
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(scheduleReflow).observe($('scoreScrollArea'));
+  }
 
   // Initialize with Für Elise
   loadScore(parseABC(DEMO_SCORES['fur-elise'].abc, 'Demo · ABC'));
