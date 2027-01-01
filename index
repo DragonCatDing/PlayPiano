@@ -1,0 +1,3285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyScore — Interactive Piano Score Player</title>
+  <meta name="description" content="Upload MusicXML, MIDI, or ABC piano scores, view engraved grand-staff sheet music, click anywhere on the score to play, and practice with tempo, loop, hand isolation, and a synchronized piano keyboard." />
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    .score-serif {
+      font-family: Georgia, "Times New Roman", "Palatino Linotype", serif;
+    }
+
+    /* Optional classic printed ivory paper mode scoped cleanly to the score surface */
+    .paper-ivory {
+      --score-bg: #faf6ee;
+      --score-ink: #1e1b18;
+      --score-muted: #6c6356;
+      --score-staff: #3a342c;
+      --score-bar: #544c41;
+      --score-measure-num: #6a6154;
+      --score-note-active: #c2410c;
+      --score-note-lh: #0f766e;
+      --score-playhead: rgba(194, 65, 12, 0.85);
+      --score-loop-bg: rgba(194, 65, 12, 0.08);
+      --score-hover-line: rgba(30, 27, 24, 0.28);
+      --score-border: #dfd6c5;
+      --score-shadow: 0 1px 3px rgba(30, 27, 24, 0.08), 0 8px 28px rgba(30, 27, 24, 0.06);
+    }
+
+    .paper-theme {
+      --score-bg: var(--card);
+      --score-ink: var(--foreground);
+      --score-muted: var(--muted-foreground);
+      --score-staff: color-mix(in srgb, var(--foreground) 58%, transparent);
+      --score-bar: color-mix(in srgb, var(--foreground) 48%, transparent);
+      --score-measure-num: var(--muted-foreground);
+      --score-note-active: var(--primary);
+      --score-note-lh: var(--chart-2);
+      --score-playhead: var(--primary);
+      --score-loop-bg: color-mix(in srgb, var(--primary) 10%, transparent);
+      --score-hover-line: color-mix(in srgb, var(--foreground) 32%, transparent);
+      --score-border: var(--border);
+      --score-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+
+    #scorePaper {
+      background-color: var(--score-bg);
+      color: var(--score-ink);
+      border: 1px solid var(--score-border);
+      box-shadow: var(--score-shadow);
+      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    /* Engraved SVG states */
+    .score-svg {
+      display: block;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: pointer;
+    }
+
+    .note-group {
+      cursor: pointer;
+      transition: opacity 0.12s ease;
+    }
+    .note-group.muted-hand,
+    .note-stem.muted-hand {
+      opacity: 0.24;
+    }
+    .note-group.active-rh .note-fill,
+    .note-group.active-rh .note-stem,
+    .note-group.active-rh .note-acc {
+      fill: var(--score-note-active);
+      stroke: var(--score-note-active);
+    }
+    .note-group.active-rh .note-hollow {
+      stroke: var(--score-note-active);
+      stroke-width: 2.5;
+    }
+    .note-group.active-lh .note-fill,
+    .note-group.active-lh .note-stem,
+    .note-group.active-lh .note-acc {
+      fill: var(--score-note-lh);
+      stroke: var(--score-note-lh);
+    }
+    .note-group.active-lh .note-hollow {
+      stroke: var(--score-note-lh);
+      stroke-width: 2.5;
+    }
+    .note-group:hover .note-fill {
+      fill: var(--score-note-active);
+    }
+    .note-group:hover .note-hollow {
+      stroke: var(--score-note-active);
+    }
+
+    /* Piano Keyboard Styling */
+    .piano-bed {
+      background: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.08) 100%);
+    }
+    .piano-key-white {
+      background: linear-gradient(180deg, #f9f9f7 0%, #ffffff 78%, #ebeae5 100%);
+      border: 1px solid rgba(0, 0, 0, 0.24);
+      border-top: none;
+      border-radius: 0 0 5px 5px;
+      box-shadow: inset 0 -2px 0 rgba(0,0,0,0.08);
+      transition: background 0.05s ease, transform 0.05s ease;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .piano-key-white:hover {
+      background: linear-gradient(180deg, #f1f0eb 0%, #faf9f5 100%);
+    }
+    .piano-key-white.active-rh {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 72%, #fff) 0%, var(--primary) 100%);
+      transform: translateY(1px);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.18);
+    }
+    .piano-key-white.active-lh {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--chart-2) 68%, #fff) 0%, var(--chart-2) 100%);
+      transform: translateY(1px);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.18);
+    }
+    .piano-key-white.active-user {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 72%, #fff) 0%, var(--accent) 100%);
+      transform: translateY(1px);
+    }
+
+    .piano-key-black {
+      background: linear-gradient(180deg, #323236 0%, #161618 76%, #0b0b0c 100%);
+      border: 1px solid #09090b;
+      border-top: none;
+      border-radius: 0 0 4px 4px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.45), inset 0 -2px 2px rgba(255,255,255,0.12);
+      position: absolute;
+      top: 0;
+      z-index: 10;
+      transition: background 0.05s ease, transform 0.05s ease;
+    }
+    .piano-key-black:hover {
+      background: linear-gradient(180deg, #424247 0%, #1f1f22 100%);
+    }
+    .piano-key-black.active-rh {
+      background: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 72%, #000) 100%);
+      transform: translateY(1px);
+    }
+    .piano-key-black.active-lh {
+      background: linear-gradient(180deg, var(--chart-2) 0%, color-mix(in srgb, var(--chart-2) 72%, #000) 100%);
+      transform: translateY(1px);
+    }
+    .piano-key-black.active-user {
+      background: linear-gradient(180deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 72%, #000) 100%);
+      transform: translateY(1px);
+    }
+
+    /* Custom subtle range sliders */
+    input[type="range"].studio-slider {
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    /* Subtle dropzone highlight */
+    .drag-active #dropOverlay {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Scrollbar polish */
+    .thin-scroll::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+    }
+  </style>
+</head>
+<body class="min-h-full bg-[var(--background)] text-[var(--foreground)] antialiased">
+
+  <!-- Full-window Drag & Drop Overlay -->
+  <div id="dropOverlay" class="fixed inset-0 z-50 opacity-0 pointer-events-none transition-opacity duration-150 flex items-center justify-center p-6" style="background: color-mix(in srgb, var(--background) 84%, transparent); backdrop-filter: blur(6px);">
+    <div class="max-w-md w-full rounded-2xl border-2 border-dashed border-[var(--primary)] bg-[var(--card)] p-8 text-center shadow-lg">
+      <div class="mx-auto mb-3 w-12 h-12 rounded-xl flex items-center justify-center bg-[var(--secondary)] text-[var(--primary)]">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      </div>
+      <div class="text-base font-semibold text-[var(--foreground)]">Drop your piano score</div>
+      <p class="mt-1 text-xs text-[var(--muted-foreground)]">Supports MusicXML (.musicxml, .xml, .mxl), MIDI (.mid, .midi), and ABC (.abc, .txt)</p>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div class="flex flex-col min-w-0">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--sidebar)]/95" style="backdrop-filter: blur(10px);">
+      <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0 shadow-sm">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm font-semibold tracking-tight leading-tight text-[var(--foreground)] truncate">KeyScore</h1>
+            <p class="text-xs text-[var(--muted-foreground)] leading-tight hidden sm:block">Upload &amp; click any measure to play</p>
+          </div>
+        </div>
+
+        <!-- Score Library & Upload Actions -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="sr-only" for="demoSelect">Choose a demo piece</label>
+          <select id="demoSelect" class="h-8 max-w-[190px] sm:max-w-[230px] rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 cursor-pointer">
+            <option value="fur-elise">Für Elise (Opening) — Beethoven</option>
+            <option value="bach-prelude">Prelude in C, BWV 846 — Bach</option>
+            <option value="minuet-g">Minuet in G — Petzold / Bach</option>
+            <option value="twinkle">Twinkle Study in C — Mozart</option>
+          </select>
+
+          <button id="openPasteBtn" type="button" class="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] inline-flex items-center gap-1.5 transition-colors cursor-pointer" title="Paste ABC notation">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+            <span class="hidden sm:inline">Paste ABC</span>
+          </button>
+
+          <input id="fileInput" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi,.abc,.txt,.pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+          <button id="uploadBtn" type="button" class="h-8 px-3 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-medium inline-flex items-center gap-1.5 transition-opacity shadow-sm cursor-pointer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Upload Score</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Transport & Primary Control Bar -->
+      <div class="border-t border-[var(--border)] bg-[var(--content)]">
+        <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+          <!-- Playback Transport -->
+          <div class="flex items-center gap-1.5">
+            <button id="rewindBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Jump to start (Home)" aria-label="Jump to start">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+            </button>
+            <button id="prevBarBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Previous measure (←)" aria-label="Previous measure">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <button id="playBtn" type="button" class="h-8 px-3.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-semibold inline-flex items-center gap-1.5 transition-opacity shadow-sm cursor-pointer" title="Play / Pause (Space)">
+              <svg id="playIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              <svg id="pauseIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" class="hidden"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+              <span id="playLabel">Play</span>
+            </button>
+            <button id="nextBarBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Next measure (→)" aria-label="Next measure">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+            <button id="stopBtn" type="button" class="w-8 h-8 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer" title="Stop and reset" aria-label="Stop">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+            </button>
+          </div>
+
+          <!-- Position & Live Note Readout -->
+          <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
+            <div class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] flex items-center gap-2">
+              <span class="text-[var(--muted-foreground)]">M.</span><span id="readoutMeasure" class="font-semibold text-[var(--foreground)]">1</span>
+              <span class="text-[var(--border)]">·</span>
+              <span id="readoutBeat" class="text-[var(--foreground)]">B1</span>
+              <span class="text-[var(--border)] hidden sm:inline">·</span>
+              <span id="readoutTime" class="text-[var(--muted-foreground)] hidden sm:inline">0:00 / 0:00</span>
+            </div>
+            <div id="activeNotesBadge" class="hidden md:flex items-center gap-1.5 min-w-[96px] px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">
+              <span class="w-2 h-2 rounded-full bg-[var(--primary)] opacity-60"></span>
+              <span id="activeNotesText" class="truncate max-w-[130px]">—</span>
+            </div>
+          </div>
+
+          <!-- Mobile Controls Drawer Toggle + Compact Primary Toggles -->
+          <div class="flex items-center gap-1.5">
+            <button id="clickPlayToggle" type="button" class="h-8 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer" title="When enabled, clicking the score immediately plays from that position">
+              <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+              <span class="hidden sm:inline">Click Plays</span>
+              <span class="sm:hidden">Auto</span>
+            </button>
+
+            <button id="practiceToggleBtn" type="button" class="sm:hidden h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--foreground)] inline-flex items-center gap-1 cursor-pointer">
+              <span>Controls</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+
+            <div class="hidden sm:flex items-center gap-1.5">
+              <button id="rhToggle" type="button" class="h-8 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer" title="Toggle Right Hand (Treble)">RH</button>
+              <button id="lhToggle" type="button" class="h-8 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer" title="Toggle Left Hand (Bass)">LH</button>
+              <button id="metroToggle" type="button" class="h-8 px-2 rounded-lg border text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1" title="Toggle Metronome (M)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L5 20h14L12 2z"/><line x1="12" y1="14" x2="16" y2="7"/></svg>
+              </button>
+              <button id="paperToggle" type="button" class="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium text-[var(--foreground)] transition-colors cursor-pointer" title="Switch sheet music paper style">Ivory</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Secondary Practice Strip (Collapsible on mobile, always accessible on desktop) -->
+        <div id="practicePanel" class="hidden sm:block border-t border-[var(--border)] bg-[var(--card)]/70">
+          <div class="max-w-7xl mx-auto px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs">
+            <!-- Tempo -->
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-[var(--muted-foreground)] font-medium">Tempo</span>
+              <input id="tempoSlider" type="range" min="30" max="220" value="126" class="studio-slider w-24 sm:w-28" />
+              <span id="tempoReadout" class="font-mono tabular-nums w-16 text-[var(--foreground)]">126 BPM</span>
+              <div class="hidden md:flex items-center gap-1">
+                <button data-speed="0.5" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">50%</button>
+                <button data-speed="0.75" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">75%</button>
+                <button data-speed="1" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] cursor-pointer">100%</button>
+                <button data-speed="1.25" class="speed-btn px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-pointer">125%</button>
+              </div>
+            </div>
+
+            <!-- Mobile-only duplicated hand/metro/paper controls -->
+            <div class="flex sm:hidden items-center gap-1.5">
+              <button id="rhToggleMob" type="button" class="h-7 px-2 rounded border text-xs font-semibold cursor-pointer">RH</button>
+              <button id="lhToggleMob" type="button" class="h-7 px-2 rounded border text-xs font-semibold cursor-pointer">LH</button>
+              <button id="metroToggleMob" type="button" class="h-7 px-2 rounded border text-xs font-medium cursor-pointer">Metro</button>
+              <button id="paperToggleMob" type="button" class="h-7 px-2 rounded border border-[var(--border)] bg-[var(--card)] text-xs font-medium cursor-pointer">Ivory</button>
+            </div>
+
+            <!-- Loop A-B -->
+            <div class="flex items-center gap-1.5">
+              <button id="loopToggle" type="button" class="h-6 px-2 rounded border text-xs font-medium transition-colors cursor-pointer" title="Toggle Loop range (L)">Loop</button>
+              <span class="text-[var(--muted-foreground)]">M.</span>
+              <input id="loopStart" type="number" min="1" value="1" class="w-12 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-center font-mono tabular-nums text-xs text-[var(--foreground)]" aria-label="Loop start measure" />
+              <span class="text-[var(--muted-foreground)]">–</span>
+              <input id="loopEnd" type="number" min="1" value="4" class="w-12 h-6 px-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-center font-mono tabular-nums text-xs text-[var(--foreground)]" aria-label="Loop end measure" />
+            </div>
+
+            <!-- Instrument & Volume & Zoom -->
+            <div class="flex items-center gap-3 flex-wrap">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[var(--muted-foreground)]">Tone</span>
+                <select id="toneSelect" class="h-6 rounded border border-[var(--border)] bg-[var(--card)] px-1.5 text-xs text-[var(--foreground)] cursor-pointer">
+                  <option value="grand">Concert Grand</option>
+                  <option value="felt">Warm Felt</option>
+                  <option value="electric">Soft Electric</option>
+                </select>
+              </div>
+              <label class="flex items-center gap-1.5 cursor-pointer text-[var(--muted-foreground)]" title="Sustain pedal resonance">
+                <input id="sustainCheck" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer" />
+                <span>Sustain</span>
+              </label>
+              <div class="hidden lg:flex items-center gap-1.5">
+                <span class="text-[var(--muted-foreground)]">Vol</span>
+                <input id="volSlider" type="range" min="0" max="100" value="82" class="studio-slider w-16" />
+              </div>
+              <div class="flex items-center gap-1">
+                <button id="zoomOutBtn" type="button" class="w-6 h-6 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] font-mono cursor-pointer" title="Zoom out score">−</button>
+                <span id="zoomReadout" class="font-mono tabular-nums w-10 text-center text-[var(--muted-foreground)]">100%</span>
+                <button id="zoomInBtn" type="button" class="w-6 h-6 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] font-mono cursor-pointer" title="Zoom in score">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slim Interactive Progress Scrubber -->
+        <div class="relative h-2 bg-[var(--secondary)] cursor-pointer group" id="progressBar" title="Click or drag to seek">
+          <div id="progressLoop" class="absolute top-0 bottom-0 hidden" style="background: color-mix(in srgb, var(--primary) 26%, transparent);"></div>
+          <div id="progressFill" class="absolute left-0 top-0 bottom-0 bg-[var(--primary)] transition-none" style="width: 0%;"></div>
+          <div id="progressHandle" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[var(--primary)] border-2 border-[var(--card)] shadow opacity-0 group-hover:opacity-100 transition-opacity" style="left: 0%;"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Score Viewport -->
+    <main class="max-w-7xl w-full mx-auto px-3 sm:px-5 pt-4 pb-3 flex-1 min-w-0">
+
+      <!-- Contextual Notice Banner (for upload errors, PDF/image info, etc.) -->
+      <div id="statusBanner" class="hidden mb-3 rounded-xl border px-3.5 py-2.5 text-xs flex items-start justify-between gap-3">
+        <div id="statusBannerText" class="leading-relaxed"></div>
+        <button id="dismissBannerBtn" type="button" class="shrink-0 opacity-70 hover:opacity-100 cursor-pointer font-semibold">✕</button>
+      </div>
+
+      <!-- Score Sheet Paper Container -->
+      <section id="scorePaper" class="paper-ivory rounded-2xl overflow-hidden">
+        <!-- Score Header inside the engraved sheet -->
+        <div class="px-5 sm:px-8 pt-6 pb-3 border-b flex flex-wrap items-end justify-between gap-3" style="border-color: var(--score-border);">
+          <div class="min-w-0">
+            <h2 id="scoreTitle" class="score-serif text-xl sm:text-2xl font-bold tracking-tight leading-snug" style="color: var(--score-ink);">Für Elise</h2>
+            <p id="scoreSubtitle" class="score-serif italic text-xs sm:text-sm mt-0.5" style="color: var(--score-muted);">Ludwig van Beethoven · WoO 59 (Opening)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums" style="color: var(--score-muted);">
+            <span id="metaKey" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">A minor</span>
+            <span id="metaTime" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">3/8</span>
+            <span id="metaMeasures" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">16 bars</span>
+            <span id="metaNotes" class="px-2 py-0.5 rounded border hidden sm:inline" style="border-color: var(--score-border);">0 notes</span>
+            <span id="metaSource" class="px-2 py-0.5 rounded border" style="border-color: var(--score-border);">Demo · ABC</span>
+          </div>
+        </div>
+
+        <!-- Subtle Click Hint Bar -->
+        <div class="px-5 sm:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--score-muted); border-bottom: 1px dashed var(--score-border);">
+          <div class="flex items-center gap-2">
+            <span>Click any note or measure to jump &amp; play from there.</span>
+            <span class="hidden md:inline opacity-70">Shortcuts: Space play/pause · ←/→ bar · Home start · M metronome · L loop</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--score-note-active);"></span>RH</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--score-note-lh);"></span>LH</span>
+          </div>
+        </div>
+
+        <!-- Engraved Grand-Staff SVG Area -->
+        <div id="scoreScrollArea" class="relative overflow-x-auto thin-scroll px-2 sm:px-6 py-4">
+          <div id="scoreSvgWrap" class="relative mx-auto"></div>
+          <!-- Floating hover pitch/measure readout -->
+          <div id="hoverTooltip" class="pointer-events-none fixed z-40 hidden px-2 py-1 rounded-md text-xs font-mono tabular-nums shadow-md border" style="background: var(--card); color: var(--foreground); border-color: var(--border);"></div>
+        </div>
+
+        <!-- Optional Uploaded Reference Image Notice (when user drops PDF/PNG/JPG) -->
+        <div id="imagePreviewWrap" class="hidden border-t px-5 sm:px-8 py-4" style="border-color: var(--score-border);">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-medium" style="color: var(--score-ink);">Reference Score Sheet</span>
+            <button id="closeImagePreviewBtn" type="button" class="text-xs underline cursor-pointer" style="color: var(--score-muted);">Remove reference</button>
+          </div>
+          <div id="imagePreviewBody" class="rounded-lg overflow-hidden border" style="border-color: var(--score-border);"></div>
+        </div>
+      </section>
+
+      <!-- Supported Formats Footer Info -->
+      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] px-1">
+        <div>
+          Playable score formats: <span class="font-mono text-[var(--foreground)]">.musicxml</span>, <span class="font-mono text-[var(--foreground)]">.xml</span>, <span class="font-mono text-[var(--foreground)]">.mxl</span>, <span class="font-mono text-[var(--foreground)]">.mid</span>, <span class="font-mono text-[var(--foreground)]">.midi</span>, <span class="font-mono text-[var(--foreground)]">.abc</span> — processed 100% locally in your browser.
+        </div>
+        <button id="autoScrollToggle" type="button" class="inline-flex items-center gap-1.5 hover:text-[var(--foreground)] cursor-pointer transition-colors">
+          <span id="autoScrollDot" class="w-2 h-2 rounded-full bg-[var(--primary)]"></span>
+          <span>Auto-scroll</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Synchronized Interactive Piano Keyboard -->
+    <section class="sticky bottom-0 z-20 border-t border-[var(--border)] bg-[var(--card)]/95 shadow-lg" style="backdrop-filter: blur(8px);">
+      <div class="max-w-7xl mx-auto px-2 sm:px-5 pt-2 pb-2.5">
+        <div class="flex items-center justify-between gap-2 mb-1.5 px-1 text-xs">
+          <div class="flex items-center gap-2 text-[var(--muted-foreground)]">
+            <span class="font-medium text-[var(--foreground)]">Piano Keyboard</span>
+            <span id="pianoRangeLabel" class="font-mono tabular-nums">C2–C6</span>
+            <span class="hidden sm:inline opacity-70">· Click or drag keys to audition</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+              <input id="keyLabelsCheck" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer" />
+              <span>Labels</span>
+            </label>
+          </div>
+        </div>
+        <div id="pianoScroll" class="overflow-x-auto thin-scroll pb-1">
+          <div id="pianoKeys" class="piano-bed relative flex mx-auto select-none" style="height: 112px; width: fit-content;"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Paste ABC Notation Modal -->
+  <div id="pasteModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4" style="background: rgba(0,0,0,0.52); backdrop-filter: blur(4px);">
+    <div class="w-full max-w-2xl rounded-2xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-semibold">Paste ABC Notation</h3>
+          <p class="text-xs text-[var(--muted-foreground)]">Single or two-voice (<span class="font-mono">V:1</span> treble, <span class="font-mono">V:2</span> bass) scores supported.</p>
+        </div>
+        <button id="closePasteBtn" type="button" class="w-8 h-8 rounded-lg hover:bg-[var(--secondary)] text-[var(--muted-foreground)] flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+      <div class="p-5 space-y-3">
+        <textarea id="abcTextarea" rows="10" class="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 font-mono text-xs text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" spellcheck="false"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <button id="loadAbcExampleBtn" type="button" class="text-xs text-[var(--primary)] hover:underline cursor-pointer">Insert sample chord etude</button>
+          <div class="flex items-center gap-2">
+            <button id="cancelPasteBtn" type="button" class="h-8 px-3 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-xs font-medium cursor-pointer">Cancel</button>
+            <button id="submitPasteBtn" type="button" class="h-8 px-4 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">Render &amp; Play</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. CONSTANTS & MUSIC THEORY HELPERS
+  // =========================================================================
+  const PPQ = 480; // Unified ticks per quarter note across all formats
+  const NOTE_LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const LETTER_TO_SEMITONE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const LETTER_TO_DIATONIC = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
+  const SHARP_ORDER = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+  const FLAT_ORDER  = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
+
+  // Standard key signature diatonic positions for Treble (top=F5=38) and Bass (top=A3=26)
+  const KEY_SIG_TREBLE_SHARPS = [38, 35, 39, 36, 33, 37, 34]; // F5 C5 G5 D5 A4 E5 B4
+  const KEY_SIG_BASS_SHARPS   = [24, 21, 25, 22, 19, 23, 20]; // F3 C3 G3 D3 A2 E3 B2
+  const KEY_SIG_TREBLE_FLATS  = [34, 37, 33, 36, 32, 35, 31]; // B4 E5 A4 D5 G4 C5 F4
+  const KEY_SIG_BASS_FLATS    = [20, 23, 19, 22, 18, 21, 17]; // B2 E3 A2 D3 G2 C3 F2
+
+  const SEMITONE_TO_SHARP = [
+    { step: 'C', alter: 0 }, { step: 'C', alter: 1 }, { step: 'D', alter: 0 },
+    { step: 'D', alter: 1 }, { step: 'E', alter: 0 }, { step: 'F', alter: 0 },
+    { step: 'F', alter: 1 }, { step: 'G', alter: 0 }, { step: 'G', alter: 1 },
+    { step: 'A', alter: 0 }, { step: 'A', alter: 1 }, { step: 'B', alter: 0 }
+  ];
+  const SEMITONE_TO_FLAT = [
+    { step: 'C', alter: 0 }, { step: 'D', alter: -1 }, { step: 'D', alter: 0 },
+    { step: 'E', alter: -1 }, { step: 'E', alter: 0 }, { step: 'F', alter: 0 },
+    { step: 'G', alter: -1 }, { step: 'G', alter: 0 }, { step: 'A', alter: -1 },
+    { step: 'A', alter: 0 }, { step: 'B', alter: -1 }, { step: 'B', alter: 0 }
+  ];
+
+  const MAJOR_KEY_NAMES = {
+    '-7': 'Cb major', '-6': 'Gb major', '-5': 'Db major', '-4': 'Ab major',
+    '-3': 'Eb major', '-2': 'Bb major', '-1': 'F major', '0': 'C major',
+    '1': 'G major', '2': 'D major', '3': 'A major', '4': 'E major',
+    '5': 'B major', '6': 'F# major', '7': 'C# major'
+  };
+  const MINOR_KEY_NAMES = {
+    '-7': 'Ab minor', '-6': 'Eb minor', '-5': 'Bb minor', '-4': 'F minor',
+    '-3': 'C minor', '-2': 'G minor', '-1': 'D minor', '0': 'A minor',
+    '1': 'E minor', '2': 'B minor', '3': 'F# minor', '4': 'C# minor',
+    '5': 'G# minor', '6': 'D# minor', '7': 'A# minor'
+  };
+
+  function getKeyAlterMap(fifths) {
+    const map = { C: 0, D: 0, E: 0, F: 0, G: 0, A: 0, B: 0 };
+    if (fifths > 0) {
+      for (let i = 0; i < Math.min(fifths, 7); i++) map[SHARP_ORDER[i]] = 1;
+    } else if (fifths < 0) {
+      for (let i = 0; i < Math.min(-fifths, 7); i++) map[FLAT_ORDER[i]] = -1;
+    }
+    return map;
+  }
+
+  function midiToPitchInfo(midi, fifths = 0) {
+    const octave = Math.floor(midi / 12) - 1;
+    const pc = ((midi % 12) + 12) % 12;
+    const table = fifths < 0 ? SEMITONE_TO_FLAT : SEMITONE_TO_SHARP;
+    const { step, alter } = table[pc];
+    return { step, alter, octave };
+  }
+
+  function midiToLabel(midi, fifths = 0) {
+    const { step, alter, octave } = midiToPitchInfo(midi, fifths);
+    const acc = alter === 1 ? '♯' : alter === -1 ? '♭' : alter === 2 ? '𝄪' : alter === -2 ? '𝄫' : '';
+    return `${step}${acc}${octave}`;
+  }
+
+  function pitchToMidi(step, alter, octave) {
+    return (octave + 1) * 12 + LETTER_TO_SEMITONE[step] + (alter || 0);
+  }
+
+  function diatonicIndex(step, octave) {
+    return octave * 7 + LETTER_TO_DIATONIC[step];
+  }
+
+  function midiToFreq(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  function formatKeyLabel(fifths, mode = 'major') {
+    const key = String(Math.max(-7, Math.min(7, fifths || 0)));
+    if (mode === 'minor') return MINOR_KEY_NAMES[key] || 'A minor';
+    return MAJOR_KEY_NAMES[key] || 'C major';
+  }
+
+  function formatTime(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  // =========================================================================
+  // 2. BUILT-IN DEMO SCORES (Authentic Piano Repertoire in ABC Notation)
+  // =========================================================================
+  const DEMO_SCORES = {
+    'fur-elise': {
+      abc: `X:1
+T:Für Elise
+C:Ludwig van Beethoven · WoO 59 (Opening)
+M:3/8
+L:1/16
+Q:1/8=126
+K:Am
+V:1 clef=treble
+e^d | e^de B=dc | A2z CEA | B2z E^GB | c2z Ee^d |
+e^de B=dc | A2z CEA | B2z EcB | A2z Bcd |
+e3 Gfe | d3 Fed | c3 Edc | B2z Ee^d |
+e^de B=dc | A2z CEA | B2z EcB | A4 ||
+V:2 clef=bass
+z2 | z6 | A,,E,A, z3 | E,,E,^G, z3 | A,,E,A, z3 |
+z6 | A,,E,A, z3 | E,,E,^G, z3 | A,,E,A, z3 |
+C,G,C z3 | G,,G,B, z3 | A,,E,A, z3 | E,,E,E z3 |
+z6 | A,,E,A, z3 | E,,E,^G, z3 | [A,,E,A,]4 ||`
+    },
+    'bach-prelude': {
+      abc: `X:2
+T:Prelude in C Major
+C:Johann Sebastian Bach · BWV 846 (Excerpt)
+M:4/4
+L:1/16
+Q:1/4=76
+K:C
+V:1 clef=treble
+z2Gce Gce z2Gce Gce | z2Adf Adf z2Adf Adf | z2Gdf Gdf z2Gdf Gdf | z2Gce Gce z2Gce Gce |
+z2Aea Aea z2Aea Aea | z2^FAd FAd z2FAd FAd | z2Gdg Gdg z2Gdg Gdg | z2EGc EGc z2EGc EGc |
+z2EGc EGc z2EGc EGc | z2D^Fc DFc z2D^Fc DFc | z2DGB DGB z2DGB DGB | z2EG^c EG^c z2EG^c EG^c |
+z2DAd DAd z2DAd DAd | z2DFB DFB z2DFB DFB | z2CGc CGc z2CGc CGc | [EGc]16 ||
+V:2 clef=bass
+[CE]8 [CE]8 | [CD]8 [CD]8 | [B,D]8 [B,D]8 | [CE]8 [CE]8 |
+[CE]8 [CE]8 | [CD]8 [CD]8 | [B,D]8 [B,D]8 | [B,C]8 [B,C]8 |
+[A,C]8 [A,C]8 | [D,A,]8 [D,A,]8 | [G,B,]8 [G,B,]8 | [G,_B,]8 [G,_B,]8 |
+[F,A,]8 [F,A,]8 | [F,_A,]8 [F,_A,]8 | [E,G,]8 [E,G,]8 | [C,G,C]16 ||`
+    },
+    'minuet-g': {
+      abc: `X:3
+T:Minuet in G Major
+C:Christian Petzold · Notebook for Anna Magdalena Bach
+M:3/4
+L:1/8
+Q:1/4=118
+K:G
+V:1 clef=treble
+d2 GABc | d2 G2 G2 | e2 cdef | g2 G2 G2 |
+c2 dcBA | B2 cBAG | F2 GABG | A6 |
+d2 GABc | d2 G2 G2 | e2 cdef | g2 G2 G2 |
+c2 dcBA | B2 cBAG | A2 BAGF | G6 ||
+V:2 clef=bass
+[G,B,]4 A,2 | B,6 | C6 | B,6 |
+A,6 | G,6 | D2 B,2 G,2 | D2 D,2 C,2 |
+B,,4 A,2 | G,2 B,2 G,2 | C6 | B,2 C2 B,2 |
+A,4 F,2 | G,4 B,2 | C2 D2 D,2 | [G,,G,]6 ||`
+    },
+    'twinkle': {
+      abc: `X:4
+T:Twinkle, Twinkle, Little Star
+C:Traditional · Theme in C Major (Mozart K. 265)
+M:4/4
+L:1/8
+Q:1/4=108
+K:C
+V:1 clef=treble
+C2 C2 G2 G2 | A2 A2 G4 | F2 F2 E2 E2 | D2 D2 C4 |
+G2 G2 F2 F2 | E2 E2 D4 | G2 G2 F2 F2 | E2 E2 D4 |
+C2 C2 G2 G2 | A2 A2 G4 | F2 F2 E2 E2 | D2 D2 C4 ||
+V:2 clef=bass
+C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, C,G,E,G, |
+E,G,C,G, F,A,D,A, | C,G,E,G, G,,G,F,G, | E,G,C,G, F,A,D,A, | C,G,E,G, G,,G,F,G, |
+C,G,E,G, C,G,E,G, | F,CA,C C,G,E,G, | F,CA,C C,G,E,G, | G,,G,F,G, [C,E,G,]4 ||`
+    }
+  };
+
+  // =========================================================================
+  // 3. SCORE NORMALIZATION MODEL
+  // =========================================================================
+  // Normalized score object:
+  // {
+  //   title, subtitle, sourceLabel,
+  //   fifths, mode,
+  //   timeSig: { num, den },
+  //   tempoBpm, tempoEvents: [{ tick, bpm }],
+  //   notes: [{ id, midi, step, alter, octave, startTick, durTick, hand, voice, velocity, tieStart, tieStop, tiedFromId }],
+  //   measures: [{ index, startTick, endTick, num, den, fifths }],
+  //   pedalEvents: [{ tick, value }],
+  //   totalTicks
+  // }
+
+  function finalizeScore(raw) {
+    // Ensure notes are sorted by startTick, then hand, then midi
+    const notes = (raw.notes || []).filter(n => n.durTick > 0 && n.midi >= 21 && n.midi <= 108);
+    notes.sort((a, b) => (a.startTick - b.startTick) || (a.hand - b.hand) || (a.midi - b.midi));
+    notes.forEach((n, i) => {
+      n.id = i;
+      if (!n.step) {
+        const p = midiToPitchInfo(n.midi, raw.fifths || 0);
+        n.step = p.step;
+        n.alter = p.alter;
+        n.octave = p.octave;
+      }
+      if (!n.velocity) n.velocity = 0.72;
+      if (n.hand !== 0 && n.hand !== 1) n.hand = n.midi >= 60 ? 0 : 1;
+    });
+
+    const maxNoteEnd = notes.reduce((m, n) => Math.max(m, n.startTick + n.durTick), 0);
+    let measures = raw.measures && raw.measures.length ? raw.measures : [];
+    const baseNum = (raw.timeSig && raw.timeSig.num) || 4;
+    const baseDen = (raw.timeSig && raw.timeSig.den) || 4;
+    const fifths = raw.fifths || 0;
+
+    if (!measures.length) {
+      const mLen = Math.round(PPQ * baseNum * (4 / baseDen));
+      const count = Math.max(1, Math.ceil(maxNoteEnd / mLen));
+      for (let i = 0; i < count; i++) {
+        measures.push({
+          index: i + 1,
+          startTick: i * mLen,
+          endTick: (i + 1) * mLen,
+          num: baseNum,
+          den: baseDen,
+          fifths
+        });
+      }
+    }
+
+    // Ensure measures cover all notes
+    const lastM = measures[measures.length - 1];
+    if (lastM && maxNoteEnd > lastM.endTick) {
+      const mLen = Math.round(PPQ * (lastM.num || baseNum) * (4 / (lastM.den || baseDen)));
+      let cursor = lastM.endTick;
+      while (cursor < maxNoteEnd) {
+        measures.push({
+          index: measures.length + 1,
+          startTick: cursor,
+          endTick: cursor + mLen,
+          num: lastM.num || baseNum,
+          den: lastM.den || baseDen,
+          fifths: lastM.fifths != null ? lastM.fifths : fifths
+        });
+        cursor += mLen;
+      }
+    }
+
+    const totalTicks = Math.max(
+      measures.length ? measures[measures.length - 1].endTick : PPQ * 4,
+      maxNoteEnd
+    );
+
+    const tempoBpm = Math.max(30, Math.min(260, Math.round(raw.tempoBpm || 110)));
+    let tempoEvents = (raw.tempoEvents || []).filter(e => e.bpm > 0).sort((a, b) => a.tick - b.tick);
+    if (!tempoEvents.length || tempoEvents[0].tick > 0) {
+      tempoEvents.unshift({ tick: 0, bpm: tempoBpm });
+    }
+
+    return {
+      title: raw.title || 'Untitled Piano Score',
+      subtitle: raw.subtitle || '',
+      sourceLabel: raw.sourceLabel || 'Uploaded',
+      fifths,
+      mode: raw.mode || 'major',
+      timeSig: { num: baseNum, den: baseDen },
+      tempoBpm,
+      tempoEvents,
+      notes,
+      measures,
+      pedalEvents: (raw.pedalEvents || []).sort((a, b) => a.tick - b.tick),
+      totalTicks
+    };
+  }
+
+  // Convert ticks <-> seconds taking tempo events & speed ratio into account
+  function buildTimeConverter(score, speedRatio = 1) {
+    const events = score.tempoEvents;
+    const segments = [];
+    let accSec = 0;
+    for (let i = 0; i < events.length; i++) {
+      const tick = events[i].tick;
+      const bpm = events[i].bpm * speedRatio;
+      const secPerTick = 60 / (bpm * PPQ);
+      const nextTick = i + 1 < events.length ? events[i + 1].tick : Infinity;
+      segments.push({ startTick: tick, endTick: nextTick, startSec: accSec, secPerTick });
+      if (isFinite(nextTick)) {
+        accSec += (nextTick - tick) * secPerTick;
+      }
+    }
+
+    return {
+      tickToSec(tick) {
+        for (let i = segments.length - 1; i >= 0; i--) {
+          if (tick >= segments[i].startTick) {
+            return segments[i].startSec + (tick - segments[i].startTick) * segments[i].secPerTick;
+          }
+        }
+        return 0;
+      },
+      secToTick(sec) {
+        if (sec <= 0) return 0;
+        for (let i = segments.length - 1; i >= 0; i--) {
+          if (sec >= segments[i].startSec) {
+            return segments[i].startTick + (sec - segments[i].startSec) / segments[i].secPerTick;
+          }
+        }
+        return 0;
+      }
+    };
+  }
+
+  function findMeasureAtTick(score, tick) {
+    const ms = score.measures;
+    let lo = 0, hi = ms.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (tick < ms[mid].startTick) hi = mid - 1;
+      else if (tick >= ms[mid].endTick && mid < ms.length - 1) lo = mid + 1;
+      else return ms[mid];
+    }
+    return ms[0];
+  }
+
+  // =========================================================================
+  // 4. ABC NOTATION PARSER
+  // =========================================================================
+  const ABC_KEY_FIFTHS = {
+    'C': 0, 'G': 1, 'D': 2, 'A': 3, 'E': 4, 'B': 5, 'F#': 6, 'C#': 7,
+    'F': -1, 'Bb': -2, 'Eb': -3, 'Ab': -4, 'Db': -5, 'Gb': -6, 'Cb': -7,
+    'Am': 0, 'Em': 1, 'Bm': 2, 'F#m': 3, 'C#m': 4, 'G#m': 5, 'D#m': 6, 'A#m': 7,
+    'Dm': -1, 'Gm': -2, 'Cm': -3, 'Fm': -4, 'Bbm': -5, 'Ebm': -6, 'Abm': -7
+  };
+
+  function parseAbcDuration(str, idx, unitTicks) {
+    let numStr = '';
+    while (idx < str.length && str[idx] >= '0' && str[idx] <= '9') numStr += str[idx++];
+    let num = numStr ? parseInt(numStr, 10) : 1;
+    let den = 1;
+    if (str[idx] === '/') {
+      let slashes = 0;
+      while (str[idx] === '/') { slashes++; idx++; }
+      let denStr = '';
+      while (idx < str.length && str[idx] >= '0' && str[idx] <= '9') denStr += str[idx++];
+      if (denStr) {
+        den = parseInt(denStr, 10);
+      } else {
+        den = Math.pow(2, slashes);
+      }
+    }
+    return { dur: Math.max(1, Math.round(unitTicks * num / den)), idx };
+  }
+
+  function parseABC(text, sourceLabel = 'ABC Notation') {
+    const lines = text.replace(/\r/g, '').split('\n');
+    let title = 'Untitled Score';
+    let subtitle = '';
+    let meter = { num: 4, den: 4 };
+    let unitDen = 8;
+    let tempoBpm = 112;
+    let fifths = 0;
+    let mode = 'major';
+
+    const voiceMeta = {}; // id -> { hand, clef }
+    const voiceLines = {}; // id -> string[]
+    let currentVoice = '1';
+    let inHeader = true;
+
+    for (const rawLine of lines) {
+      const commentIdx = rawLine.indexOf('%');
+      const line = (commentIdx >= 0 ? rawLine.slice(0, commentIdx) : rawLine).trim();
+      if (!line) continue;
+
+      if (/^T:/.test(line)) { title = line.slice(2).trim() || title; continue; }
+      if (/^C:/.test(line)) { subtitle = line.slice(2).trim(); continue; }
+      if (/^X:/.test(line)) { continue; }
+      if (/^M:/.test(line)) {
+        const mVal = line.slice(2).trim();
+        if (mVal === 'C') meter = { num: 4, den: 4 };
+        else if (mVal === 'C|') meter = { num: 2, den: 2 };
+        else {
+          const p = mVal.split('/');
+          if (p.length === 2) meter = { num: parseInt(p[0], 10) || 4, den: parseInt(p[1], 10) || 4 };
+        }
+        continue;
+      }
+      if (/^L:/.test(line)) {
+        const p = line.slice(2).trim().split('/');
+        if (p.length === 2 && parseInt(p[1], 10) > 0) unitDen = parseInt(p[1], 10) / (parseInt(p[0], 10) || 1);
+        continue;
+      }
+      if (/^Q:/.test(line)) {
+        const qVal = line.slice(2).trim();
+        const match = qVal.match(/(?:(\d+)\/(\d+)\s*=\s*)?(\d+)/);
+        if (match) {
+          const bpm = parseInt(match[3], 10) || 112;
+          if (match[1] && match[2]) {
+            const beatRatio = (parseInt(match[1], 10) / parseInt(match[2], 10)) / 0.25;
+            tempoBpm = Math.round(bpm * beatRatio);
+          } else {
+            tempoBpm = bpm;
+          }
+        }
+        continue;
+      }
+      if (/^K:/.test(line)) {
+        const kRaw = line.slice(2).trim().split(/\s+/)[0];
+        const kNorm = kRaw.replace(/maj$/i, '').replace(/min$/i, 'm');
+        const mKey = kNorm.match(/^([A-G][b#]?)(m?)/);
+        if (mKey) {
+          const lookup = mKey[1] + (mKey[2] ? 'm' : '');
+          if (lookup in ABC_KEY_FIFTHS) {
+            fifths = ABC_KEY_FIFTHS[lookup];
+            mode = mKey[2] ? 'minor' : 'major';
+          }
+        }
+        inHeader = false;
+        continue;
+      }
+      if (/^V:/.test(line)) {
+        const rest = line.slice(2).trim();
+        const idMatch = rest.match(/^(\S+)/);
+        currentVoice = idMatch ? idMatch[1] : '1';
+        const clefMatch = rest.match(/clef=(\w+)/i);
+        const clef = clefMatch ? clefMatch[1].toLowerCase() : (currentVoice === '2' || currentVoice === 'LH' ? 'bass' : 'treble');
+        voiceMeta[currentVoice] = { hand: clef === 'bass' ? 1 : 0, clef };
+        continue;
+      }
+      if (/^[A-Za-z]:/.test(line) && inHeader) continue;
+
+      if (!voiceLines[currentVoice]) voiceLines[currentVoice] = [];
+      if (!voiceMeta[currentVoice]) {
+        voiceMeta[currentVoice] = { hand: currentVoice === '2' || currentVoice === 'LH' ? 1 : 0, clef: currentVoice === '2' ? 'bass' : 'treble' };
+      }
+      voiceLines[currentVoice].push(line);
+    }
+
+    const unitTicks = Math.round(PPQ * (4 / unitDen));
+    const keyAlter = getKeyAlterMap(fifths);
+    const notes = [];
+    const barLengthsByVoice = {};
+
+    const voiceIds = Object.keys(voiceLines);
+    for (const vId of voiceIds) {
+      const music = voiceLines[vId].join(' ');
+      const hand = voiceMeta[vId].hand;
+      let tick = 0;
+      let barAcc = {};
+      let i = 0;
+      let pendingTieByMidi = {};
+      let barIndex = 0;
+      let firstBarEnd = null;
+
+      while (i < music.length) {
+        const ch = music[i];
+
+        // Skip whitespace and decorative chars
+        if (ch === ' ' || ch === '\t' || ch === '(' || ch === ')' || ch === '~' || ch === '.') { i++; continue; }
+
+        // Skip inline chord symbols "C"
+        if (ch === '"') {
+          i++;
+          while (i < music.length && music[i] !== '"') i++;
+          i++;
+          continue;
+        }
+
+        // Skip inline fields [K:...]
+        if (ch === '[' && i + 2 < music.length && music[i + 2] === ':') {
+          while (i < music.length && music[i] !== ']') i++;
+          i++;
+          continue;
+        }
+
+        // Bar lines reset per-measure accidentals
+        if (ch === '|' || ch === ':') {
+          if (firstBarEnd === null && tick > 0) firstBarEnd = tick;
+          barAcc = {};
+          barIndex++;
+          while (i < music.length && (music[i] === '|' || music[i] === ':' || music[i] === ']')) i++;
+          continue;
+        }
+
+        // Rests
+        if (ch === 'z' || ch === 'x' || ch === 'Z') {
+          i++;
+          const res = parseAbcDuration(music, i, ch === 'Z' ? Math.round(PPQ * meter.num * (4 / meter.den)) : unitTicks);
+          i = res.idx;
+          tick += res.dur;
+          continue;
+        }
+
+        // Chord [...]
+        if (ch === '[') {
+          i++;
+          const chordNotes = [];
+          while (i < music.length && music[i] !== ']') {
+            if (music[i] === ' ' || music[i] === '\t') { i++; continue; }
+            let acc = null;
+            if (music[i] === '^' || music[i] === '_' || music[i] === '=') {
+              if (music.slice(i, i + 2) === '^^') { acc = 2; i += 2; }
+              else if (music.slice(i, i + 2) === '__') { acc = -2; i += 2; }
+              else if (music[i] === '^') { acc = 1; i++; }
+              else if (music[i] === '_') { acc = -1; i++; }
+              else { acc = 0; i++; }
+            }
+            const ltr = music[i];
+            if (!/[A-Ga-g]/.test(ltr)) { i++; continue; }
+            i++;
+            const isLower = ltr >= 'a' && ltr <= 'g';
+            const step = ltr.toUpperCase();
+            let oct = isLower ? 5 : 4;
+            while (i < music.length && (music[i] === ',' || music[i] === "'")) {
+              if (music[i] === ',') oct--;
+              else oct++;
+              i++;
+            }
+            const innerDur = parseAbcDuration(music, i, unitTicks);
+            i = innerDur.idx;
+            const keyName = step + oct;
+            let alter;
+            if (acc !== null) { alter = acc; barAcc[keyName] = acc; }
+            else if (keyName in barAcc) alter = barAcc[keyName];
+            else alter = keyAlter[step] || 0;
+            chordNotes.push({ step, alter, octave: oct, midi: pitchToMidi(step, alter, oct), localDur: innerDur.dur });
+          }
+          if (music[i] === ']') i++;
+          const cDurRes = parseAbcDuration(music, i, unitTicks);
+          i = cDurRes.idx;
+          const chordHasMult = cDurRes.dur !== unitTicks;
+          const finalDur = chordHasMult ? cDurRes.dur : (chordNotes[0] ? chordNotes[0].localDur : unitTicks);
+          const tiedAfter = music[i] === '-';
+          if (tiedAfter) i++;
+
+          for (const cn of chordNotes) {
+            if (pendingTieByMidi[cn.midi]) {
+              const prev = pendingTieByMidi[cn.midi];
+              prev.durTick += finalDur;
+              delete pendingTieByMidi[cn.midi];
+              if (tiedAfter) pendingTieByMidi[cn.midi] = prev;
+            } else {
+              const noteObj = {
+                midi: cn.midi, step: cn.step, alter: cn.alter, octave: cn.octave,
+                startTick: tick, durTick: finalDur, hand, voice: vId,
+                velocity: hand === 0 ? 0.78 : 0.62
+              };
+              notes.push(noteObj);
+              if (tiedAfter) pendingTieByMidi[cn.midi] = noteObj;
+            }
+          }
+          tick += finalDur;
+          continue;
+        }
+
+        // Single note
+        let acc = null;
+        if (ch === '^' || ch === '_' || ch === '=') {
+          if (music.slice(i, i + 2) === '^^') { acc = 2; i += 2; }
+          else if (music.slice(i, i + 2) === '__') { acc = -2; i += 2; }
+          else if (ch === '^') { acc = 1; i++; }
+          else if (ch === '_') { acc = -1; i++; }
+          else { acc = 0; i++; }
+        }
+        if (i < music.length && /[A-Ga-g]/.test(music[i])) {
+          const ltr = music[i++];
+          const isLower = ltr >= 'a' && ltr <= 'g';
+          const step = ltr.toUpperCase();
+          let oct = isLower ? 5 : 4;
+          while (i < music.length && (music[i] === ',' || music[i] === "'")) {
+            if (music[i] === ',') oct--;
+            else oct++;
+            i++;
+          }
+          const dRes = parseAbcDuration(music, i, unitTicks);
+          i = dRes.idx;
+          const tiedAfter = music[i] === '-';
+          if (tiedAfter) i++;
+
+          const keyName = step + oct;
+          let alter;
+          if (acc !== null) { alter = acc; barAcc[keyName] = acc; }
+          else if (keyName in barAcc) alter = barAcc[keyName];
+          else alter = keyAlter[step] || 0;
+          const midi = pitchToMidi(step, alter, oct);
+
+          if (pendingTieByMidi[midi]) {
+            const prev = pendingTieByMidi[midi];
+            prev.durTick += dRes.dur;
+            delete pendingTieByMidi[midi];
+            if (tiedAfter) pendingTieByMidi[midi] = prev;
+          } else {
+            const noteObj = {
+              midi, step, alter, octave: oct,
+              startTick: tick, durTick: dRes.dur, hand, voice: vId,
+              velocity: hand === 0 ? 0.78 : 0.62
+            };
+            notes.push(noteObj);
+            if (tiedAfter) pendingTieByMidi[midi] = noteObj;
+          }
+          tick += dRes.dur;
+          continue;
+        }
+
+        i++;
+      }
+      if (firstBarEnd !== null) barLengthsByVoice[vId] = firstBarEnd;
+    }
+
+    // Build measures handling optional pickup (anacrusis) bar cleanly!
+    const fullMeasureLen = Math.round(PPQ * meter.num * (4 / meter.den));
+    const maxTick = notes.reduce((m, n) => Math.max(m, n.startTick + n.durTick), 0);
+    const measures = [];
+    const firstBar = Object.values(barLengthsByVoice)[0];
+    let cursor = 0;
+    let mIdx = 1;
+    if (firstBar && firstBar > 0 && firstBar < fullMeasureLen) {
+      measures.push({ index: mIdx++, startTick: 0, endTick: firstBar, num: meter.num, den: meter.den, fifths, isPickup: true });
+      cursor = firstBar;
+    }
+    while (cursor < maxTick || measures.length === 0) {
+      measures.push({ index: mIdx++, startTick: cursor, endTick: cursor + fullMeasureLen, num: meter.num, den: meter.den, fifths });
+      cursor += fullMeasureLen;
+    }
+
+    return finalizeScore({
+      title, subtitle, sourceLabel, fifths, mode, timeSig: meter, tempoBpm,
+      tempoEvents: [{ tick: 0, bpm: tempoBpm }],
+      notes, measures
+    });
+  }
+
+  // =========================================================================
+  // 5. MUSICXML (.musicxml / .xml / .mxl) PARSER
+  // =========================================================================
+  async function extractMxlXml(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const view = new DataView(arrayBuffer);
+    const entries = {};
+
+    // Read ZIP local file headers
+    let offset = 0;
+    while (offset + 30 <= bytes.length) {
+      const sig = view.getUint32(offset, true);
+      if (sig !== 0x04034b50) break;
+      const flags = view.getUint16(offset + 6, true);
+      const method = view.getUint16(offset + 8, true);
+      let compSize = view.getUint32(offset + 18, true);
+      const nameLen = view.getUint16(offset + 26, true);
+      const extraLen = view.getUint16(offset + 28, true);
+      const name = new TextDecoder().decode(bytes.subarray(offset + 30, offset + 30 + nameLen));
+      const dataStart = offset + 30 + nameLen + extraLen;
+
+      // Handle data descriptor (flag bit 3) by locating next signature or central dir
+      if ((flags & 0x08) && compSize === 0) {
+        let scan = dataStart;
+        while (scan + 4 <= bytes.length) {
+          const s = view.getUint32(scan, true);
+          if (s === 0x08074b50 || s === 0x04034b50 || s === 0x02014b50) break;
+          scan++;
+        }
+        compSize = scan - dataStart;
+        offset = (view.getUint32(scan, true) === 0x08074b50) ? scan + 16 : scan;
+      } else {
+        offset = dataStart + compSize;
+      }
+
+      const rawData = bytes.subarray(dataStart, dataStart + compSize);
+      if (!name.endsWith('/')) {
+        entries[name] = { method, rawData };
+      }
+    }
+
+    async function inflateEntry(entry) {
+      if (entry.method === 0) return new TextDecoder().decode(entry.rawData);
+      if (entry.method === 8) {
+        if (typeof DecompressionStream === 'undefined') {
+          throw new Error('This browser cannot decompress .mxl files. Please export as uncompressed .musicxml.');
+        }
+        const ds = new DecompressionStream('deflate-raw');
+        const writer = ds.writable.getWriter();
+        writer.write(entry.rawData);
+        writer.close();
+        const resp = new Response(ds.readable);
+        return await resp.text();
+      }
+      throw new Error(`Unsupported ZIP compression method (${entry.method}) in .mxl archive.`);
+    }
+
+    let rootPath = null;
+    if (entries['META-INF/container.xml']) {
+      const containerXml = await inflateEntry(entries['META-INF/container.xml']);
+      const cDoc = new DOMParser().parseFromString(containerXml, 'application/xml');
+      const rf = cDoc.querySelector('rootfile');
+      if (rf && rf.getAttribute('full-path')) rootPath = rf.getAttribute('full-path');
+    }
+
+    if (!rootPath || !entries[rootPath]) {
+      rootPath = Object.keys(entries).find(k => !k.startsWith('META-INF/') && /\.(musicxml|xml)$/i.test(k));
+    }
+    if (!rootPath) throw new Error('No MusicXML score found inside the .mxl archive.');
+    return await inflateEntry(entries[rootPath]);
+  }
+
+  function parseMusicXML(xmlText, fileName = 'MusicXML') {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      throw new Error('Invalid MusicXML file: could not parse XML structure.');
+    }
+
+    const title =
+      doc.querySelector('work > work-title')?.textContent?.trim() ||
+      doc.querySelector('movement-title')?.textContent?.trim() ||
+      fileName.replace(/\.(musicxml|xml|mxl)$/i, '');
+
+    const creators = Array.from(doc.querySelectorAll('identification > creator'));
+    const composer = creators.find(c => (c.getAttribute('type') || '').toLowerCase() === 'composer')?.textContent?.trim()
+      || creators[0]?.textContent?.trim() || '';
+
+    const parts = Array.from(doc.querySelectorAll('score-partwise > part'));
+    if (!parts.length) throw new Error('No <part> elements found in MusicXML.');
+
+    let fifths = 0;
+    let mode = 'major';
+    let timeSig = { num: 4, den: 4 };
+    let tempoBpm = 112;
+    const tempoEvents = [];
+    const notes = [];
+    const measureMap = new Map();
+    let foundInitialKey = false;
+    let foundInitialTime = false;
+
+    const tieMap = new Map(); // `${partIdx}:${staff}:${midi}` -> noteObj
+
+    parts.forEach((part, partIdx) => {
+      const xmlMeasures = Array.from(part.querySelectorAll(':scope > measure'));
+      let divisions = 1;
+      let partTick = 0;
+      let curFifths = fifths;
+      let curTime = { ...timeSig };
+      const clefByStaff = {}; // staff -> 'G' | 'F'
+
+      xmlMeasures.forEach((mEl, mIdx) => {
+        const measureStart = partTick;
+        let maxTickInMeasure = partTick;
+        let curTick = partTick;
+        let lastChordStartTick = partTick;
+
+        const children = Array.from(mEl.children);
+        for (const el of children) {
+          const tag = el.tagName;
+
+          if (tag === 'attributes') {
+            const divText = el.querySelector('divisions')?.textContent;
+            if (divText) divisions = Math.max(1, parseFloat(divText));
+
+            const keyEl = el.querySelector('key');
+            if (keyEl) {
+              const f = parseInt(keyEl.querySelector('fifths')?.textContent, 10);
+              if (!isNaN(f)) {
+                curFifths = f;
+                if (!foundInitialKey) { fifths = f; foundInitialKey = true; }
+              }
+              const md = keyEl.querySelector('mode')?.textContent?.trim().toLowerCase();
+              if (md === 'minor' || md === 'major') mode = md;
+            }
+
+            const timeEl = el.querySelector('time');
+            if (timeEl) {
+              const beats = parseInt(timeEl.querySelector('beats')?.textContent, 10);
+              const beatType = parseInt(timeEl.querySelector('beat-type')?.textContent, 10);
+              if (beats > 0 && beatType > 0) {
+                curTime = { num: beats, den: beatType };
+                if (!foundInitialTime) { timeSig = { ...curTime }; foundInitialTime = true; }
+              }
+            }
+
+            el.querySelectorAll('clef').forEach(cEl => {
+              const sNum = parseInt(cEl.getAttribute('number') || '1', 10);
+              const sign = cEl.querySelector('sign')?.textContent?.trim();
+              if (sign) clefByStaff[sNum] = sign;
+            });
+          } else if (tag === 'direction') {
+            const sound = el.querySelector('sound[tempo]');
+            const perMin = el.querySelector('metronome > per-minute');
+            const beatUnit = el.querySelector('metronome > beat-unit')?.textContent?.trim();
+            let bpm = sound ? parseFloat(sound.getAttribute('tempo')) : NaN;
+            if (isNaN(bpm) && perMin) {
+              bpm = parseFloat(perMin.textContent);
+              if (beatUnit === 'eighth') bpm *= 0.5;
+              else if (beatUnit === 'half') bpm *= 2;
+              if (el.querySelector('metronome > beat-unit-dot')) bpm *= 1.5;
+            }
+            if (!isNaN(bpm) && bpm > 20 && bpm < 320) {
+              tempoEvents.push({ tick: curTick, bpm });
+              if (tempoEvents.length === 1) tempoBpm = Math.round(bpm);
+            }
+          } else if (tag === 'sound') {
+            const bpm = parseFloat(el.getAttribute('tempo'));
+            if (!isNaN(bpm) && bpm > 20 && bpm < 320) {
+              tempoEvents.push({ tick: curTick, bpm });
+              if (tempoEvents.length === 1) tempoBpm = Math.round(bpm);
+            }
+          } else if (tag === 'backup') {
+            const dur = parseFloat(el.querySelector('duration')?.textContent || '0');
+            curTick = Math.max(measureStart, curTick - Math.round((dur / divisions) * PPQ));
+          } else if (tag === 'forward') {
+            const dur = parseFloat(el.querySelector('duration')?.textContent || '0');
+            curTick += Math.round((dur / divisions) * PPQ);
+            if (curTick > maxTickInMeasure) maxTickInMeasure = curTick;
+          } else if (tag === 'note') {
+            if (el.querySelector('grace')) continue; // skip zero-duration grace note timing skew
+            const isRest = !!el.querySelector('rest');
+            const isChord = !!el.querySelector('chord');
+            const durRaw = parseFloat(el.querySelector('duration')?.textContent || '0');
+            const durTick = Math.round((durRaw / divisions) * PPQ);
+            const startTick = isChord ? lastChordStartTick : curTick;
+
+            if (!isRest) {
+              const pitchEl = el.querySelector('pitch');
+              if (pitchEl) {
+                const step = pitchEl.querySelector('step')?.textContent?.trim() || 'C';
+                const alter = parseInt(pitchEl.querySelector('alter')?.textContent || '0', 10) || 0;
+                const octave = parseInt(pitchEl.querySelector('octave')?.textContent || '4', 10) || 4;
+                const midi = pitchToMidi(step, alter, octave);
+                const staff = parseInt(el.querySelector('staff')?.textContent || '1', 10);
+                const voice = el.querySelector('voice')?.textContent?.trim() || '1';
+
+                let hand = 0;
+                if (parts.length >= 2) hand = partIdx === 0 ? 0 : 1;
+                else if (staff >= 2 || clefByStaff[staff] === 'F') hand = 1;
+                else if (midi < 60 && !clefByStaff[staff]) hand = 1;
+
+                const ties = Array.from(el.querySelectorAll('tie')).map(t => t.getAttribute('type'));
+                const isTieStop = ties.includes('stop');
+                const isTieStart = ties.includes('start');
+                const tieKey = `${partIdx}:${staff}:${midi}`;
+
+                if (isTieStop && tieMap.has(tieKey)) {
+                  const prev = tieMap.get(tieKey);
+                  prev.durTick += durTick;
+                  if (!isTieStart) tieMap.delete(tieKey);
+                } else {
+                  const noteObj = {
+                    midi, step, alter, octave,
+                    startTick, durTick: Math.max(1, durTick),
+                    hand, voice: `${partIdx}-${voice}`,
+                    velocity: hand === 0 ? 0.78 : 0.62
+                  };
+                  notes.push(noteObj);
+                  if (isTieStart) tieMap.set(tieKey, noteObj);
+                }
+              }
+            }
+
+            if (!isChord) {
+              lastChordStartTick = curTick;
+              curTick += durTick;
+              if (curTick > maxTickInMeasure) maxTickInMeasure = curTick;
+            }
+          }
+        }
+
+        const expectedEnd = measureStart + Math.round(PPQ * curTime.num * (4 / curTime.den));
+        const measureEnd = Math.max(maxTickInMeasure, partTick + 1);
+        if (partIdx === 0) {
+          measureMap.set(mIdx, {
+            index: mIdx + 1,
+            startTick: measureStart,
+            endTick: maxTickInMeasure > measureStart ? maxTickInMeasure : expectedEnd,
+            num: curTime.num,
+            den: curTime.den,
+            fifths: curFifths
+          });
+        }
+        partTick = Math.max(measureEnd, maxTickInMeasure);
+      });
+    });
+
+    const measures = Array.from(measureMap.values()).sort((a, b) => a.index - b.index);
+    return finalizeScore({
+      title, subtitle: composer,
+      sourceLabel: 'MusicXML',
+      fifths, mode, timeSig, tempoBpm, tempoEvents, notes, measures
+    });
+  }
+
+  // =========================================================================
+  // 6. STANDARD MIDI FILE (.mid / .midi) BINARY PARSER
+  // =========================================================================
+  function parseMIDI(arrayBuffer, fileName = 'MIDI') {
+    const view = new DataView(arrayBuffer);
+    const bytes = new Uint8Array(arrayBuffer);
+    let pos = 0;
+
+    const readStr = (len) => {
+      const s = new TextDecoder('latin1').decode(bytes.subarray(pos, pos + len));
+      pos += len;
+      return s;
+    };
+    const readVLQ = () => {
+      let val = 0;
+      while (pos < bytes.length) {
+        const b = bytes[pos++];
+        val = (val << 7) | (b & 0x7f);
+        if ((b & 0x80) === 0) break;
+      }
+      return val;
+    };
+
+    if (readStr(4) !== 'MThd') throw new Error('Invalid MIDI file: missing MThd header.');
+    const hdrLen = view.getUint32(pos, false); pos += 4;
+    const format = view.getUint16(pos, false); pos += 2;
+    const numTracks = view.getUint16(pos, false); pos += 2;
+    const division = view.getUint16(pos, false); pos += 2;
+    if (hdrLen > 6) pos += hdrLen - 6;
+
+    const ticksPerQuarter = (division & 0x8000) ? 480 : (division || 480);
+    const tickScale = PPQ / ticksPerQuarter;
+
+    let title = fileName.replace(/\.(mid|midi)$/i, '');
+    const tempoEvents = [];
+    const timeSigEvents = [];
+    const keySigEvents = [];
+    const pedalEvents = [];
+    const trackNotes = [];
+
+    for (let t = 0; t < numTracks && pos + 8 <= bytes.length; t++) {
+      const chunkId = readStr(4);
+      const chunkLen = view.getUint32(pos, false); pos += 4;
+      const trackEnd = Math.min(bytes.length, pos + chunkLen);
+      if (chunkId !== 'MTrk') { pos = trackEnd; continue; }
+
+      let tick = 0;
+      let runningStatus = 0;
+      const activeByKey = new Map(); // `${ch}:${note}` -> array of open note events
+      const notesInTrack = [];
+
+      while (pos < trackEnd) {
+        const delta = readVLQ();
+        tick += delta;
+        const scaledTick = Math.round(tick * tickScale);
+
+        let status = bytes[pos];
+        if (status < 0x80) {
+          status = runningStatus;
+        } else {
+          pos++;
+          if (status < 0xf0) runningStatus = status;
+        }
+
+        if (status === 0xff) {
+          const metaType = bytes[pos++];
+          const len = readVLQ();
+          const dataStart = pos;
+          pos += len;
+          if (metaType === 0x03 && t === 0 && len > 0) {
+            const name = new TextDecoder('utf-8').decode(bytes.subarray(dataStart, dataStart + len)).trim();
+            if (name && title === fileName.replace(/\.(mid|midi)$/i, '')) title = name;
+          } else if (metaType === 0x51 && len === 3) {
+            const usPerQ = (bytes[dataStart] << 16) | (bytes[dataStart + 1] << 8) | bytes[dataStart + 2];
+            if (usPerQ > 0) tempoEvents.push({ tick: scaledTick, bpm: 60000000 / usPerQ });
+          } else if (metaType === 0x58 && len >= 2) {
+            timeSigEvents.push({
+              tick: scaledTick,
+              num: bytes[dataStart] || 4,
+              den: Math.pow(2, bytes[dataStart + 1] || 2)
+            });
+          } else if (metaType === 0x59 && len >= 2) {
+            const sf = (bytes[dataStart] << 24) >> 24; // signed int8
+            const mi = bytes[dataStart + 1];
+            keySigEvents.push({ tick: scaledTick, fifths: sf, mode: mi === 1 ? 'minor' : 'major' });
+          }
+        } else if (status === 0xf0 || status === 0xf7) {
+          const len = readVLQ();
+          pos += len;
+        } else {
+          const type = status & 0xf0;
+          const ch = status & 0x0f;
+          if (type === 0x90 || type === 0x80) {
+            const note = bytes[pos++];
+            const vel = bytes[pos++];
+            if (ch === 9) continue; // skip percussion channel 10
+            const k = `${ch}:${note}`;
+            if (type === 0x90 && vel > 0) {
+              const ev = { midi: note, startTick: scaledTick, durTick: PPQ / 4, velocity: vel / 127, track: t };
+              if (!activeByKey.has(k)) activeByKey.set(k, []);
+              activeByKey.get(k).push(ev);
+              notesInTrack.push(ev);
+            } else {
+              const stack = activeByKey.get(k);
+              if (stack && stack.length) {
+                const ev = stack.shift();
+                ev.durTick = Math.max(Math.round(PPQ / 16), scaledTick - ev.startTick);
+              }
+            }
+          } else if (type === 0xb0) {
+            const cc = bytes[pos++];
+            const val = bytes[pos++];
+            if (cc === 64) pedalEvents.push({ tick: scaledTick, value: val });
+          } else if (type === 0xc0 || type === 0xd0) {
+            pos += 1;
+          } else {
+            pos += 2;
+          }
+        }
+      }
+
+      if (notesInTrack.length) trackNotes.push(notesInTrack);
+      pos = trackEnd;
+    }
+
+    if (!trackNotes.length) throw new Error('No playable piano notes found in this MIDI file.');
+
+    // Smart hand assignment
+    const allNotes = [];
+    if (trackNotes.length >= 2) {
+      const stats = trackNotes.map((arr, idx) => ({
+        idx,
+        avg: arr.reduce((s, n) => s + n.midi, 0) / arr.length
+      })).sort((a, b) => b.avg - a.avg);
+      const rhSet = new Set([stats[0].idx]);
+      trackNotes.forEach((arr, idx) => {
+        const hand = rhSet.has(idx) ? 0 : 1;
+        arr.forEach(n => { n.hand = hand; allNotes.push(n); });
+      });
+    } else {
+      trackNotes[0].forEach(n => {
+        n.hand = n.midi >= 60 ? 0 : 1;
+        allNotes.push(n);
+      });
+    }
+
+    // Build measure map from time signatures
+    timeSigEvents.sort((a, b) => a.tick - b.tick);
+    if (!timeSigEvents.length || timeSigEvents[0].tick > 0) {
+      timeSigEvents.unshift({ tick: 0, num: 4, den: 4 });
+    }
+    const maxTick = allNotes.reduce((m, n) => Math.max(m, n.startTick + n.durTick), PPQ * 4);
+    const fifths = keySigEvents.length ? keySigEvents[0].fifths : 0;
+    const mode = keySigEvents.length ? keySigEvents[0].mode : 'major';
+    const measures = [];
+    let cursor = 0;
+    let mIdx = 1;
+    let tsIdx = 0;
+    while (cursor < maxTick) {
+      while (tsIdx + 1 < timeSigEvents.length && timeSigEvents[tsIdx + 1].tick <= cursor) tsIdx++;
+      const ts = timeSigEvents[tsIdx];
+      const mLen = Math.round(PPQ * ts.num * (4 / ts.den));
+      measures.push({ index: mIdx++, startTick: cursor, endTick: cursor + mLen, num: ts.num, den: ts.den, fifths });
+      cursor += mLen;
+    }
+
+    const initialTempo = tempoEvents.length ? Math.round(tempoEvents.sort((a, b) => a.tick - b.tick)[0].bpm) : 120;
+    return finalizeScore({
+      title,
+      subtitle: format === 0 ? 'Standard MIDI · Format 0' : `Standard MIDI · ${trackNotes.length} tracks`,
+      sourceLabel: 'MIDI',
+      fifths, mode,
+      timeSig: { num: timeSigEvents[0].num, den: timeSigEvents[0].den },
+      tempoBpm: initialTempo,
+      tempoEvents,
+      notes: allNotes,
+      measures,
+      pedalEvents
+    });
+  }
+
+  // =========================================================================
+  // 7. WEB AUDIO CONCERT GRAND PIANO SYNTHESIZER
+  // =========================================================================
+  class PianoEngine {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.compressor = null;
+      this.reverbSend = null;
+      this.volume = 0.82;
+      this.tone = 'grand';
+      this.sustain = true;
+      this.activeVoices = new Set();
+    }
+
+    ensureContext() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AC();
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.value = -16;
+        this.compressor.knee.value = 18;
+        this.compressor.ratio.value = 3.5;
+        this.compressor.attack.value = 0.004;
+        this.compressor.release.value = 0.16;
+
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.volume * 0.55;
+
+        // Warm subtle algorithmic concert hall impulse response
+        const conv = this.ctx.createConvolver();
+        const irLen = Math.floor(this.ctx.sampleRate * 1.75);
+        const irBuf = this.ctx.createBuffer(2, irLen, this.ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = irBuf.getChannelData(ch);
+          for (let i = 0; i < irLen; i++) {
+            const t = i / irLen;
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.2) * 0.38;
+          }
+        }
+        conv.buffer = irBuf;
+
+        this.reverbSend = this.ctx.createGain();
+        this.reverbSend.gain.value = 0.22;
+
+        const dry = this.ctx.createGain();
+        dry.gain.value = 0.92;
+
+        this.master.connect(dry);
+        dry.connect(this.compressor);
+        this.master.connect(this.reverbSend);
+        this.reverbSend.connect(conv);
+        conv.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
+
+        // Pre-bake tiny hammer noise buffer
+        const hLen = Math.floor(this.ctx.sampleRate * 0.028);
+        this.hammerBuf = this.ctx.createBuffer(1, hLen, this.ctx.sampleRate);
+        const hd = this.hammerBuf.getChannelData(0);
+        for (let i = 0; i < hLen; i++) {
+          hd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / hLen, 2.2);
+        }
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+
+    setVolume(v) {
+      this.volume = Math.max(0, Math.min(1, v));
+      if (this.master && this.ctx) {
+        this.master.gain.setTargetAtTime(this.volume * 0.55, this.ctx.currentTime, 0.02);
+      }
+    }
+
+    playNote(midi, durationSec = 0.6, velocity = 0.72, startTime = null) {
+      this.ensureContext();
+      const ctx = this.ctx;
+      const now = startTime != null ? Math.max(startTime, ctx.currentTime) : ctx.currentTime;
+      const freq = midiToFreq(midi);
+      const normPitch = Math.max(0, Math.min(1, (midi - 21) / 87));
+
+      // Register-scaled piano decay
+      const baseDecay = 3.8 - normPitch * 2.55;
+      const sustainMult = this.sustain ? 1.38 : 0.85;
+      const totalDur = Math.max(0.18, Math.min(6.0, durationSec + baseDecay * 0.36 * sustainMult));
+
+      const voiceGain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+
+      const vel = Math.max(0.12, Math.min(1, velocity));
+      const peakGain = (0.28 + 0.14 * (1 - normPitch * 0.45)) * vel;
+
+      let oscSpecs;
+      if (this.tone === 'felt') {
+        filter.frequency.setValueAtTime(Math.min(4800, freq * (2.6 + vel * 2.4)), now);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 1.35), now + Math.min(1.4, totalDur));
+        oscSpecs = [
+          { type: 'sine', mul: 1, gain: 0.78 },
+          { type: 'triangle', mul: 2, gain: 0.18 },
+          { type: 'sine', mul: 3, gain: 0.05 }
+        ];
+      } else if (this.tone === 'electric') {
+        filter.frequency.setValueAtTime(Math.min(8000, freq * 6.5), now);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(350, freq * 2.2), now + 0.9);
+        oscSpecs = [
+          { type: 'sine', mul: 1, gain: 0.76 },
+          { type: 'sine', mul: 2.002, gain: 0.2 },
+          { type: 'sine', mul: 3.996, gain: 0.08 * vel }
+        ];
+      } else {
+        // Concert Grand: slight natural string inharmonicity + warm partials
+        const B = 0.00018 + (1 - normPitch) * 0.00014;
+        const partial = n => n * Math.sqrt(1 + B * n * n);
+        filter.frequency.setValueAtTime(Math.min(10500, freq * (4.2 + vel * 5.2)), now);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(320, freq * 1.9), now + Math.min(2.2, totalDur));
+        oscSpecs = [
+          { type: 'triangle', mul: partial(1), gain: 0.62, detune: -1.2 },
+          { type: 'sine', mul: partial(1), gain: 0.36, detune: 1.3 },
+          { type: 'sine', mul: partial(2), gain: 0.24 * (1 - normPitch * 0.25) },
+          { type: 'sine', mul: partial(3), gain: 0.12 * (1 - normPitch * 0.35) },
+          { type: 'sine', mul: partial(4), gain: 0.055 * (1 - normPitch * 0.5) }
+        ];
+      }
+
+      // Envelope
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      voiceGain.gain.linearRampToValueAtTime(peakGain, now + 0.006);
+      const releaseStart = now + Math.max(0.08, durationSec * (this.sustain ? 1.15 : 0.92));
+      const sustainLevel = Math.max(0.0001, peakGain * (this.tone === 'electric' ? 0.5 : 0.42));
+      voiceGain.gain.exponentialRampToValueAtTime(sustainLevel, Math.min(releaseStart, now + totalDur * 0.72));
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+
+      filter.connect(voiceGain);
+      voiceGain.connect(this.master);
+
+      const nodes = [];
+      for (const spec of oscSpecs) {
+        const osc = ctx.createOscillator();
+        const og = ctx.createGain();
+        osc.type = spec.type;
+        osc.frequency.setValueAtTime(freq * spec.mul, now);
+        if (spec.detune) osc.detune.setValueAtTime(spec.detune, now);
+        og.gain.value = spec.gain;
+        osc.connect(og);
+        og.connect(filter);
+        osc.start(now);
+        osc.stop(now + totalDur + 0.05);
+        nodes.push(osc);
+      }
+
+      // Subtle hammer strike transient for acoustic grand realism
+      if (this.tone === 'grand' && this.hammerBuf) {
+        const noise = ctx.createBufferSource();
+        noise.buffer = this.hammerBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = Math.min(6200, freq * 3.1 + 400);
+        bp.Q.value = 1.6;
+        const ng = ctx.createGain();
+        ng.gain.value = 0.085 * vel;
+        noise.connect(bp);
+        bp.connect(ng);
+        ng.connect(filter);
+        noise.start(now);
+        nodes.push(noise);
+      }
+
+      const voice = { nodes, gain: voiceGain };
+      this.activeVoices.add(voice);
+      const cleanupMs = Math.max(200, (now - ctx.currentTime + totalDur + 0.15) * 1000);
+      setTimeout(() => this.activeVoices.delete(voice), cleanupMs);
+    }
+
+    playClick(isDownbeat = false, startTime = null) {
+      this.ensureContext();
+      const ctx = this.ctx;
+      const now = startTime != null ? Math.max(startTime, ctx.currentTime) : ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isDownbeat ? 1180 : 860, now);
+      osc.frequency.exponentialRampToValueAtTime(isDownbeat ? 480 : 360, now + 0.045);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(isDownbeat ? 0.24 : 0.13, now + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+
+    stopAll() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      for (const v of this.activeVoices) {
+        try {
+          v.gain.gain.cancelScheduledValues(now);
+          v.gain.gain.setTargetAtTime(0.0001, now, 0.02);
+          v.nodes.forEach(n => {
+            try { n.stop(now + 0.08); } catch (_) {}
+          });
+        } catch (_) {}
+      }
+      this.activeVoices.clear();
+    }
+  }
+
+  // =========================================================================
+  // 8. GRAND-STAFF SVG SCORE ENGRAVER
+  // =========================================================================
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v != null) el.setAttribute(k, String(v));
+    }
+    return el;
+  }
+
+  class ScoreRenderer {
+    constructor(containerEl) {
+      this.container = containerEl;
+      this.systems = [];
+      this.noteEls = new Map(); // note.id -> SVGElement
+      this.playheadEls = [];
+      this.hoverLineEls = [];
+      this.activeNoteIds = new Set();
+      this.score = null;
+      this.zoom = 1;
+      this.mutedRH = false;
+      this.mutedLH = false;
+      this.loopEnabled = false;
+      this.loopStartM = 1;
+      this.loopEndM = 4;
+    }
+
+    getDiatonicY(diatonic, hand, trebleTopY, bassTopY, lineGap) {
+      const top = hand === 0 ? trebleTopY : bassTopY;
+      const refD = hand === 0 ? 38 : 26; // Treble top = F5(38), Bass top = A3(26)
+      return top + (refD - diatonic) * (lineGap / 2);
+    }
+
+    render(score, availableWidth) {
+      this.score = score;
+      this.container.innerHTML = '';
+      this.systems = [];
+      this.noteEls.clear();
+      this.playheadEls = [];
+      this.hoverLineEls = [];
+
+      const lineGap = 9;
+      const trebleOffset = 50;
+      const bassOffset = 132;
+      const systemHeight = 216;
+      const keySigWidth = Math.min(7, Math.abs(score.fifths)) * 10 + (score.fifths !== 0 ? 8 : 0);
+      const headerWidthFirst = 58 + keySigWidth + 28; // brace + clef + key + time
+      const headerWidthCont  = 54 + keySigWidth + 6;  // brace + clef + key
+
+      // Choose logical system width respecting zoom
+      const baseW = Math.max(540, Math.min(1120, Math.floor((availableWidth - 16) / this.zoom)));
+      const logicalW = baseW;
+
+      // Measure density weight so fast bars get proportionally more horizontal room
+      const measureCounts = score.measures.map(m => {
+        const uniqTicks = new Set();
+        for (const n of score.notes) {
+          if (n.startTick >= m.startTick && n.startTick < m.endTick) uniqTicks.add(n.startTick);
+        }
+        return uniqTicks.size;
+      });
+      const avgDensity = measureCounts.reduce((a, b) => a + b, 0) / Math.max(1, measureCounts.length);
+      const measuresPerSystem = logicalW < 640
+        ? 2
+        : (logicalW < 840 || avgDensity >= 10)
+          ? 3
+          : 4;
+      const measureWeights = measureCounts.map(cnt => Math.max(3, Math.min(20, cnt * 1.15 + 3.5)));
+
+      // Group measures into systems
+      const sysGroups = [];
+      for (let i = 0; i < score.measures.length; i += measuresPerSystem) {
+        sysGroups.push(score.measures.slice(i, i + measuresPerSystem));
+      }
+
+      const totalH = sysGroups.length * systemHeight + 16;
+      const svg = svgEl('svg', {
+        class: 'score-svg',
+        viewBox: `0 0 ${logicalW} ${totalH}`,
+        width: Math.round(logicalW * this.zoom),
+        height: Math.round(totalH * this.zoom),
+        role: 'img',
+        'aria-label': `Interactive grand-staff piano score for ${score.title}`
+      });
+
+      const marginLeft = 18;
+      const marginRight = 14;
+
+      // Index notes by measure for fast rendering
+      const notesByMeasure = new Map();
+      for (const m of score.measures) notesByMeasure.set(m.index, []);
+      for (const n of score.notes) {
+        const m = findMeasureAtTick(score, n.startTick);
+        if (m) notesByMeasure.get(m.index).push(n);
+      }
+
+      sysGroups.forEach((group, sysIdx) => {
+        const sysY = sysIdx * systemHeight + 6;
+        const trebleTopY = sysY + trebleOffset;
+        const trebleBotY = trebleTopY + 4 * lineGap;
+        const bassTopY = sysY + bassOffset;
+        const bassBotY = bassTopY + 4 * lineGap;
+
+        const isFirst = sysIdx === 0;
+        const hdrW = isFirst ? headerWidthFirst : headerWidthCont;
+        const usableW = logicalW - marginLeft - marginRight - hdrW;
+        const startX = marginLeft + hdrW;
+
+        const totalWeight = group.reduce((s, m) => s + measureWeights[m.index - 1], 0);
+        const sysEl = svgEl('g', { 'data-system': sysIdx });
+
+        // Loop range background highlight
+        const loopLayer = svgEl('g', { class: 'loop-layer' });
+        sysEl.appendChild(loopLayer);
+
+        // Grand staff lines
+        for (let l = 0; l < 5; l++) {
+          const yt = trebleTopY + l * lineGap;
+          const yb = bassTopY + l * lineGap;
+          sysEl.appendChild(svgEl('line', {
+            x1: marginLeft, y1: yt, x2: logicalW - marginRight, y2: yt,
+            stroke: 'var(--score-staff)', 'stroke-width': 0.9
+          }));
+          sysEl.appendChild(svgEl('line', {
+            x1: marginLeft, y1: yb, x2: logicalW - marginRight, y2: yb,
+            stroke: 'var(--score-staff)', 'stroke-width': 0.9
+          }));
+        }
+
+        // Left system connector line + grand staff curly brace
+        sysEl.appendChild(svgEl('line', {
+          x1: marginLeft, y1: trebleTopY, x2: marginLeft, y2: bassBotY,
+          stroke: 'var(--score-ink)', 'stroke-width': 1.5
+        }));
+        const braceMid = (trebleTopY + bassBotY) / 2;
+        const bx = marginLeft - 2;
+        sysEl.appendChild(svgEl('path', {
+          d: `M ${bx} ${trebleTopY} C ${bx - 12} ${trebleTopY + 8}, ${bx - 4} ${braceMid - 20}, ${bx - 11} ${braceMid} C ${bx - 4} ${braceMid + 20}, ${bx - 12} ${bassBotY - 8}, ${bx} ${bassBotY}`,
+          fill: 'none', stroke: 'var(--score-ink)', 'stroke-width': 2, 'stroke-linecap': 'round'
+        }));
+
+        // Clefs (authentic Unicode music symbols with serif fallback)
+        const trebleClef = svgEl('text', {
+          x: marginLeft + 6, y: trebleBotY - 4,
+          'font-size': 44, fill: 'var(--score-ink)',
+          'font-family': '"Bravura", "Noto Music", "Apple Symbols", "Segoe UI Symbol", Georgia, serif'
+        });
+        trebleClef.textContent = '𝄞';
+        sysEl.appendChild(trebleClef);
+
+        const bassClef = svgEl('text', {
+          x: marginLeft + 7, y: bassTopY + 26,
+          'font-size': 33, fill: 'var(--score-ink)',
+          'font-family': '"Bravura", "Noto Music", "Apple Symbols", "Segoe UI Symbol", Georgia, serif'
+        });
+        bassClef.textContent = '𝄢';
+        sysEl.appendChild(bassClef);
+
+        // Key signature
+        const sigX0 = marginLeft + 38;
+        const fCount = group[0].fifths != null ? group[0].fifths : score.fifths;
+        if (fCount !== 0) {
+          const isSharp = fCount > 0;
+          const cnt = Math.min(7, Math.abs(fCount));
+          const sym = isSharp ? '♯' : '♭';
+          const tPos = isSharp ? KEY_SIG_TREBLE_SHARPS : KEY_SIG_TREBLE_FLATS;
+          const bPos = isSharp ? KEY_SIG_BASS_SHARPS : KEY_SIG_BASS_FLATS;
+          for (let k = 0; k < cnt; k++) {
+            const kx = sigX0 + k * 9.5;
+            const ty = this.getDiatonicY(tPos[k], 0, trebleTopY, bassTopY, lineGap) + 5;
+            const by = this.getDiatonicY(bPos[k], 1, trebleTopY, bassTopY, lineGap) + 5;
+            const kt = svgEl('text', { x: kx, y: ty, 'font-size': 16, fill: 'var(--score-ink)' });
+            kt.textContent = sym;
+            const kb = svgEl('text', { x: kx, y: by, 'font-size': 16, fill: 'var(--score-ink)' });
+            kb.textContent = sym;
+            sysEl.appendChild(kt);
+            sysEl.appendChild(kb);
+          }
+        }
+
+        // Time signature on first system
+        if (isFirst) {
+          const tx = marginLeft + 46 + keySigWidth;
+          const drawTS = (topY) => {
+            const n = svgEl('text', {
+              x: tx, y: topY + lineGap * 1.9, 'font-size': 21, 'font-weight': '700',
+              'text-anchor': 'middle', fill: 'var(--score-ink)', 'font-family': 'Georgia, serif'
+            });
+            n.textContent = String(score.timeSig.num);
+            const d = svgEl('text', {
+              x: tx, y: topY + lineGap * 4.05, 'font-size': 21, 'font-weight': '700',
+              'text-anchor': 'middle', fill: 'var(--score-ink)', 'font-family': 'Georgia, serif'
+            });
+            d.textContent = String(score.timeSig.den);
+            sysEl.appendChild(n);
+            sysEl.appendChild(d);
+          };
+          drawTS(trebleTopY);
+          drawTS(bassTopY);
+        }
+
+        // Measures inside this system
+        let curX = startX;
+        const measureBounds = [];
+        const timeAnchors = [];
+
+        group.forEach((m, mi) => {
+          const mW = (measureWeights[m.index - 1] / totalWeight) * usableW;
+          const mLeft = curX;
+          const mRight = curX + mW;
+          const padLeft = 16;
+          const padRight = 14;
+          const innerW = Math.max(20, mW - padLeft - padRight);
+          const mDur = Math.max(1, m.endTick - m.startTick);
+
+          measureBounds.push({ measure: m, x1: mLeft, x2: mRight });
+          timeAnchors.push({ tick: m.startTick, x: mLeft + 2 });
+
+          // Loop highlight rect
+          if (this.loopEnabled && m.index >= this.loopStartM && m.index <= this.loopEndM) {
+            loopLayer.appendChild(svgEl('rect', {
+              x: mLeft, y: trebleTopY - 12, width: mW, height: bassBotY - trebleTopY + 24,
+              fill: 'var(--score-loop-bg)'
+            }));
+          }
+
+          // Measure number
+          const mnText = svgEl('text', {
+            x: mLeft + 3, y: trebleTopY - 16,
+            'font-size': 12, fill: 'var(--score-measure-num)',
+            'font-family': 'ui-monospace, SFMono-Regular, monospace'
+          });
+          mnText.textContent = String(m.index);
+          sysEl.appendChild(mnText);
+
+          // Notes grouped by hand & startTick for clean chord stems and beaming
+          const mNotes = notesByMeasure.get(m.index) || [];
+          const keyMap = getKeyAlterMap(m.fifths != null ? m.fifths : score.fifths);
+          const barAccState = {}; // `${hand}:${step}${octave}` -> alter
+
+          for (const hand of [0, 1]) {
+            const hNotes = mNotes.filter(n => n.hand === hand);
+            if (!hNotes.length) continue;
+
+            // Group simultaneous notes into chords
+            const byTick = new Map();
+            for (const n of hNotes) {
+              const k = n.startTick;
+              if (!byTick.has(k)) byTick.set(k, []);
+              byTick.get(k).push(n);
+            }
+            const chords = Array.from(byTick.entries())
+              .sort((a, b) => a[0] - b[0])
+              .map(([tick, arr]) => {
+                arr.sort((a, b) => a.midi - b.midi);
+                const x = mLeft + padLeft + ((tick - m.startTick) / mDur) * innerW;
+                const minDur = Math.min(...arr.map(n => n.durTick));
+                return { tick, x, notes: arr, minDur };
+              });
+
+            chords.forEach(c => {
+              if (!timeAnchors.some(a => Math.abs(a.tick - c.tick) < 2)) {
+                timeAnchors.push({ tick: c.tick, x: c.x });
+              }
+            });
+
+            // Draw chords and collect beamable 8th/16th single-beat groups
+            const stemInfos = [];
+            const refMidDiatonic = hand === 0 ? 34 : 22; // B4 / D3
+
+            chords.forEach(chord => {
+              const durQ = chord.minDur / PPQ;
+              const isWhole = durQ >= 3.4;
+              const isHalf = durQ >= 1.65 && !isWhole;
+              const isEighth = durQ < 0.72 && durQ >= 0.34;
+              const isSixteenth = durQ < 0.34;
+              const isDotted =
+                Math.abs(durQ - 3) < 0.15 ||
+                Math.abs(durQ - 1.5) < 0.08 ||
+                Math.abs(durQ - 0.75) < 0.05 ||
+                Math.abs(durQ - 0.375) < 0.03;
+
+              const diatonics = chord.notes.map(n => diatonicIndex(n.step, n.octave));
+              const avgD = diatonics.reduce((s, d) => s + d, 0) / diatonics.length;
+              const stemUp = avgD < refMidDiatonic;
+              const staffTop = hand === 0 ? trebleTopY : bassTopY;
+              const topLineD = hand === 0 ? 38 : 26;
+              const botLineD = topLineD - 8;
+
+              let accOffsetIdx = 0;
+              let minY = Infinity, maxY = -Infinity;
+
+              chord.notes.forEach((n, ni) => {
+                const d = diatonics[ni];
+                const ny = this.getDiatonicY(d, hand, trebleTopY, bassTopY, lineGap);
+                // Offset second-interval noteheads so they don't collide
+                let xShift = 0;
+                if (ni > 0 && Math.abs(d - diatonics[ni - 1]) === 1) {
+                  xShift = stemUp ? 9.5 : -9.5;
+                }
+                const nx = chord.x + xShift;
+                minY = Math.min(minY, ny);
+                maxY = Math.max(maxY, ny);
+
+                const g = svgEl('g', {
+                  class: `note-group ${(hand === 0 && this.mutedRH) || (hand === 1 && this.mutedLH) ? 'muted-hand' : ''}`,
+                  'data-note-id': n.id,
+                  'data-tick': n.startTick,
+                  'data-hand': hand,
+                  'data-midi': n.midi
+                });
+
+                // Ledger lines
+                if (d > topLineD) {
+                  for (let ld = topLineD + 2; ld <= d; ld += 2) {
+                    const ly = this.getDiatonicY(ld, hand, trebleTopY, bassTopY, lineGap);
+                    g.appendChild(svgEl('line', {
+                      x1: nx - 9, y1: ly, x2: nx + 9, y2: ly,
+                      stroke: 'var(--score-staff)', 'stroke-width': 1
+                    }));
+                  }
+                } else if (d < botLineD) {
+                  for (let ld = botLineD - 2; ld >= d; ld -= 2) {
+                    const ly = this.getDiatonicY(ld, hand, trebleTopY, bassTopY, lineGap);
+                    g.appendChild(svgEl('line', {
+                      x1: nx - 9, y1: ly, x2: nx + 9, y2: ly,
+                      stroke: 'var(--score-staff)', 'stroke-width': 1
+                    }));
+                  }
+                }
+
+                // Accidentals relative to measure & key signature
+                const accKey = `${hand}:${n.step}${n.octave}`;
+                const expected = accKey in barAccState ? barAccState[accKey] : (keyMap[n.step] || 0);
+                if (n.alter !== expected) {
+                  barAccState[accKey] = n.alter;
+                  const sym = n.alter === 1 ? '♯' : n.alter === -1 ? '♭' : n.alter === 0 ? '♮' : n.alter === 2 ? '𝄪' : '𝄫';
+                  const ax = chord.x - 12 - accOffsetIdx * 9;
+                  accOffsetIdx++;
+                  const at = svgEl('text', {
+                    class: 'note-acc',
+                    x: ax, y: ny + 4.5,
+                    'font-size': 14, fill: 'var(--score-ink)', 'text-anchor': 'middle'
+                  });
+                  at.textContent = sym;
+                  g.appendChild(at);
+                }
+
+                // Notehead
+                if (isWhole) {
+                  g.appendChild(svgEl('ellipse', {
+                    class: 'note-hollow',
+                    cx: nx, cy: ny, rx: 6.2, ry: 4.1,
+                    fill: 'none', stroke: 'var(--score-ink)', 'stroke-width': 1.8
+                  }));
+                } else if (isHalf) {
+                  g.appendChild(svgEl('ellipse', {
+                    class: 'note-hollow',
+                    cx: nx, cy: ny, rx: 5.4, ry: 3.7,
+                    fill: 'var(--score-bg)', stroke: 'var(--score-ink)', 'stroke-width': 1.7,
+                    transform: `rotate(-18 ${nx} ${ny})`
+                  }));
+                } else {
+                  g.appendChild(svgEl('ellipse', {
+                    class: 'note-fill',
+                    cx: nx, cy: ny, rx: 5.1, ry: 3.65,
+                    fill: 'var(--score-ink)', stroke: 'none',
+                    transform: `rotate(-18 ${nx} ${ny})`
+                  }));
+                }
+
+                // Augmentation dot
+                if (isDotted) {
+                  const dotOnLine = (d % 2 === 0);
+                  g.appendChild(svgEl('circle', {
+                    class: 'note-fill',
+                    cx: nx + 8.5, cy: ny + (dotOnLine ? -2.2 : 0), r: 1.7,
+                    fill: 'var(--score-ink)'
+                  }));
+                }
+
+                // Expanded invisible hit area for effortless clicking
+                g.appendChild(svgEl('circle', {
+                  cx: nx, cy: ny, r: 11,
+                  fill: 'transparent', stroke: 'none'
+                }));
+
+                sysEl.appendChild(g);
+                this.noteEls.set(n.id, g);
+              });
+
+              if (!isWhole) {
+                const beamUnit = (m.den === 8 && m.num === 3)
+                  ? PPQ * 0.75
+                  : (m.den === 8 && m.num % 3 === 0)
+                    ? PPQ * 1.5
+                    : PPQ;
+                const stemX = stemUp ? chord.x + 4.6 : chord.x - 4.6;
+                const stemY1 = stemUp ? maxY : minY;
+                const stemY2 = stemUp ? minY - 26 : maxY + 26;
+                const isMutedHand = (hand === 0 && this.mutedRH) || (hand === 1 && this.mutedLH);
+                const stemEl = svgEl('line', {
+                  class: `note-stem ${isMutedHand ? 'muted-hand' : ''}`,
+                  x1: stemX, y1: stemY1, x2: stemX, y2: stemY2,
+                  stroke: 'var(--score-ink)', 'stroke-width': 1.15
+                });
+                sysEl.appendChild(stemEl);
+                stemInfos.push({
+                  tick: chord.tick,
+                  beatGroup: Math.floor((chord.tick - m.startTick) / beamUnit),
+                  stemX, stemY1, stemY2, stemUp, isEighth, isSixteenth, stemEl, isMutedHand
+                });
+              }
+            });
+
+            // Beam consecutive 8th / 16th notes within the same beat group
+            let bi = 0;
+            while (bi < stemInfos.length) {
+              const s = stemInfos[bi];
+              if (!s.isEighth && !s.isSixteenth) { bi++; continue; }
+              let bj = bi + 1;
+              while (
+                bj < stemInfos.length &&
+                (stemInfos[bj].isEighth || stemInfos[bj].isSixteenth) &&
+                stemInfos[bj].beatGroup === s.beatGroup &&
+                stemInfos[bj].stemUp === s.stemUp &&
+                stemInfos[bj].stemX - stemInfos[bj - 1].stemX < 46
+              ) { bj++; }
+
+              const grp = stemInfos.slice(bi, bj);
+              const muteCls = grp[0].isMutedHand ? 'note-group muted-hand' : '';
+              if (grp.length >= 2) {
+                const up = grp[0].stemUp;
+                const beamY = up ? Math.min(...grp.map(g => g.stemY2)) : Math.max(...grp.map(g => g.stemY2));
+                grp.forEach(g => {
+                  g.stemEl.setAttribute('y2', String(beamY));
+                });
+                // Primary 8th beam
+                sysEl.appendChild(svgEl('line', {
+                  class: muteCls,
+                  x1: grp[0].stemX - 0.5, y1: beamY, x2: grp[grp.length - 1].stemX + 0.5, y2: beamY,
+                  stroke: 'var(--score-ink)', 'stroke-width': 3.2
+                }));
+                // Secondary 16th beams
+                for (let k = 0; k < grp.length - 1; k++) {
+                  if (grp[k].isSixteenth && grp[k + 1].isSixteenth) {
+                    const y2 = up ? beamY + 5.2 : beamY - 5.2;
+                    sysEl.appendChild(svgEl('line', {
+                      class: muteCls,
+                      x1: grp[k].stemX - 0.5, y1: y2, x2: grp[k + 1].stemX + 0.5, y2: y2,
+                      stroke: 'var(--score-ink)', 'stroke-width': 2.6
+                    }));
+                  }
+                }
+              } else {
+                // Draw graceful flag for lone eighth / sixteenth
+                const g = grp[0];
+                const dir = g.stemUp ? 1 : -1;
+                const flag = svgEl('path', {
+                  class: muteCls,
+                  d: `M ${g.stemX} ${g.stemY2} Q ${g.stemX + 9} ${g.stemY2 + dir * 6}, ${g.stemX + 7} ${g.stemY2 + dir * 14}`,
+                  fill: 'none', stroke: 'var(--score-ink)', 'stroke-width': 1.7, 'stroke-linecap': 'round'
+                });
+                sysEl.appendChild(flag);
+                if (g.isSixteenth) {
+                  sysEl.appendChild(svgEl('path', {
+                    class: muteCls,
+                    d: `M ${g.stemX} ${g.stemY2 + dir * 5.5} Q ${g.stemX + 9} ${g.stemY2 + dir * 11.5}, ${g.stemX + 7} ${g.stemY2 + dir * 19.5}`,
+                    fill: 'none', stroke: 'var(--score-ink)', 'stroke-width': 1.6, 'stroke-linecap': 'round'
+                  }));
+                }
+              }
+              bi = bj;
+            }
+          }
+
+          // Measure barlines
+          const isFinalMeasure = m.index === score.measures.length;
+          if (isFinalMeasure) {
+            sysEl.appendChild(svgEl('line', {
+              x1: mRight - 4.5, y1: trebleTopY, x2: mRight - 4.5, y2: bassBotY,
+              stroke: 'var(--score-bar)', 'stroke-width': 1.1
+            }));
+            sysEl.appendChild(svgEl('line', {
+              x1: mRight, y1: trebleTopY, x2: mRight, y2: bassBotY,
+              stroke: 'var(--score-ink)', 'stroke-width': 2.8
+            }));
+          } else {
+            sysEl.appendChild(svgEl('line', {
+              x1: mRight, y1: trebleTopY, x2: mRight, y2: bassBotY,
+              stroke: 'var(--score-bar)', 'stroke-width': 1
+            }));
+          }
+
+          curX = mRight;
+        });
+
+        // Add final anchor at end of system
+        const lastM = group[group.length - 1];
+        timeAnchors.push({ tick: lastM.endTick, x: logicalW - marginRight - 4 });
+        timeAnchors.sort((a, b) => a.tick - b.tick);
+
+        // Hover scrub line
+        const hoverLine = svgEl('line', {
+          x1: 0, y1: trebleTopY - 12, x2: 0, y2: bassBotY + 12,
+          stroke: 'var(--score-hover-line)', 'stroke-width': 1.6, 'stroke-dasharray': '3,3',
+          visibility: 'hidden', 'pointer-events': 'none'
+        });
+        sysEl.appendChild(hoverLine);
+        this.hoverLineEls.push(hoverLine);
+
+        // Active Playhead bar
+        const playhead = svgEl('line', {
+          x1: startX, y1: trebleTopY - 14, x2: startX, y2: bassBotY + 14,
+          stroke: 'var(--score-playhead)', 'stroke-width': 2.4, 'stroke-linecap': 'round',
+          opacity: '0', 'pointer-events': 'none'
+        });
+        sysEl.appendChild(playhead);
+        this.playheadEls.push(playhead);
+
+        svg.appendChild(sysEl);
+
+        this.systems.push({
+          sysIdx,
+          topY: sysY,
+          bottomY: sysY + systemHeight,
+          trebleTopY,
+          bassBotY,
+          startX,
+          endX: logicalW - marginRight,
+          startTick: group[0].startTick,
+          endTick: lastM.endTick,
+          measureBounds,
+          timeAnchors,
+          playhead,
+          hoverLine
+        });
+      });
+
+      this.container.appendChild(svg);
+      this.svg = svg;
+      this.logicalW = logicalW;
+      this.totalH = totalH;
+      this.bindSvgEvents(svg);
+    }
+
+    tickToX(sys, tick) {
+      const anchors = sys.timeAnchors;
+      if (!anchors.length) return sys.startX;
+      if (tick <= anchors[0].tick) return anchors[0].x;
+      for (let i = 0; i < anchors.length - 1; i++) {
+        const a = anchors[i], b = anchors[i + 1];
+        if (tick >= a.tick && tick <= b.tick) {
+          const span = Math.max(1, b.tick - a.tick);
+          return a.x + ((tick - a.tick) / span) * (b.x - a.x);
+        }
+      }
+      return anchors[anchors.length - 1].x;
+    }
+
+    xToTick(sys, x) {
+      const anchors = sys.timeAnchors;
+      if (!anchors.length) return sys.startTick;
+      if (x <= anchors[0].x) return anchors[0].tick;
+      for (let i = 0; i < anchors.length - 1; i++) {
+        const a = anchors[i], b = anchors[i + 1];
+        if (x >= a.x && x <= b.x) {
+          const span = Math.max(0.01, b.x - a.x);
+          return Math.round(a.tick + ((x - a.x) / span) * (b.tick - a.tick));
+        }
+      }
+      return anchors[anchors.length - 1].tick;
+    }
+
+    updatePlayhead(tick, autoScroll = true) {
+      let activeSys = null;
+      for (const sys of this.systems) {
+        if (tick >= sys.startTick && tick < sys.endTick) {
+          activeSys = sys;
+          break;
+        }
+      }
+      if (!activeSys && this.systems.length) {
+        activeSys = tick >= this.systems[this.systems.length - 1].endTick
+          ? this.systems[this.systems.length - 1]
+          : this.systems[0];
+      }
+
+      for (const sys of this.systems) {
+        if (sys === activeSys) {
+          const px = this.tickToX(sys, tick);
+          sys.playhead.setAttribute('x1', String(px));
+          sys.playhead.setAttribute('x2', String(px));
+          sys.playhead.setAttribute('opacity', '0.92');
+        } else {
+          sys.playhead.setAttribute('opacity', '0');
+        }
+      }
+
+      if (activeSys && autoScroll && this.svg) {
+        const rect = this.svg.getBoundingClientRect();
+        const scaleY = rect.height / this.totalH;
+        const sysTopPx = rect.top + activeSys.topY * scaleY;
+        const sysBotPx = rect.top + activeSys.bottomY * scaleY;
+        const viewTop = 148;
+        const viewBot = window.innerHeight - 165;
+        if (sysTopPx < viewTop || sysBotPx > viewBot) {
+          window.scrollBy({
+            top: sysTopPx - viewTop - 20,
+            behavior: 'smooth'
+          });
+        }
+      }
+    }
+
+    updateActiveNotes(activeNotes) {
+      const nextIds = new Set(activeNotes.map(n => n.id));
+      for (const oldId of this.activeNoteIds) {
+        if (!nextIds.has(oldId)) {
+          const el = this.noteEls.get(oldId);
+          if (el) el.classList.remove('active-rh', 'active-lh');
+        }
+      }
+      for (const n of activeNotes) {
+        if (!this.activeNoteIds.has(n.id)) {
+          const el = this.noteEls.get(n.id);
+          if (el) el.classList.add(n.hand === 0 ? 'active-rh' : 'active-lh');
+        }
+      }
+      this.activeNoteIds = nextIds;
+    }
+
+    bindSvgEvents(svg) {
+      const getSvgCoords = (ev) => {
+        const rect = svg.getBoundingClientRect();
+        const x = ((ev.clientX - rect.left) / rect.width) * this.logicalW;
+        const y = ((ev.clientY - rect.top) / rect.height) * this.totalH;
+        return { x, y };
+      };
+
+      const findSys = (y) => this.systems.find(s => y >= s.topY && y <= s.bottomY) || null;
+
+      svg.addEventListener('pointermove', (ev) => {
+        const { x, y } = getSvgCoords(ev);
+        const sys = findSys(y);
+        const noteG = ev.target.closest?.('.note-group');
+        this.hoverLineEls.forEach(h => h.setAttribute('visibility', 'hidden'));
+
+        if (!sys || !this.score) {
+          hoverTooltip.classList.add('hidden');
+          return;
+        }
+
+        let targetTick, lineX, noteText = '';
+        if (noteG) {
+          targetTick = parseInt(noteG.getAttribute('data-tick'), 10);
+          lineX = this.tickToX(sys, targetTick);
+          const midi = parseInt(noteG.getAttribute('data-midi'), 10);
+          noteText = ` · ${midiToLabel(midi, this.score.fifths)}`;
+        } else {
+          const clampedX = Math.max(sys.startX, Math.min(sys.endX, x));
+          targetTick = this.xToTick(sys, clampedX);
+          lineX = clampedX;
+        }
+
+        sys.hoverLine.setAttribute('x1', String(lineX));
+        sys.hoverLine.setAttribute('x2', String(lineX));
+        sys.hoverLine.setAttribute('visibility', 'visible');
+
+        const m = findMeasureAtTick(this.score, targetTick);
+        const beatLen = PPQ * (4 / (m.den || 4));
+        const beat = Math.floor((targetTick - m.startTick) / beatLen) + 1;
+        hoverTooltip.textContent = `M.${m.index} · B${beat}${noteText}`;
+        hoverTooltip.style.left = `${Math.min(window.innerWidth - 130, ev.clientX + 12)}px`;
+        hoverTooltip.style.top = `${Math.max(10, ev.clientY - 34)}px`;
+        hoverTooltip.classList.remove('hidden');
+      });
+
+      svg.addEventListener('pointerleave', () => {
+        this.hoverLineEls.forEach(h => h.setAttribute('visibility', 'hidden'));
+        hoverTooltip.classList.add('hidden');
+      });
+
+      svg.addEventListener('click', (ev) => {
+        const noteG = ev.target.closest?.('.note-group');
+        const { x, y } = getSvgCoords(ev);
+        const sys = findSys(y);
+        if (!sys || !this.score) return;
+
+        let targetTick;
+        if (noteG) {
+          targetTick = parseInt(noteG.getAttribute('data-tick'), 10);
+        } else {
+          const clampedX = Math.max(sys.startX, Math.min(sys.endX, x));
+          const rawTick = this.xToTick(sys, clampedX);
+          // Snap softly to a nearby note if within ~20 ticks (1/24 quarter) for effortless precision
+          let best = rawTick;
+          let bestDist = PPQ / 6;
+          for (const n of this.score.notes) {
+            const d = Math.abs(n.startTick - rawTick);
+            if (d < bestDist) { bestDist = d; best = n.startTick; }
+          }
+          targetTick = best;
+        }
+
+        if (this.onSeek) this.onSeek(Math.max(0, Math.min(this.score.totalTicks - 1, targetTick)));
+      });
+    }
+  }
+
+  // =========================================================================
+  // 9. SYNCHRONIZED INTERACTIVE PIANO KEYBOARD
+  // =========================================================================
+  const BLACK_SEMITONES = new Set([1, 3, 6, 8, 10]);
+
+  class PianoKeyboard {
+    constructor(containerEl, scrollEl, rangeLabelEl, onUserPlay) {
+      this.container = containerEl;
+      this.scrollEl = scrollEl;
+      this.rangeLabelEl = rangeLabelEl;
+      this.onUserPlay = onUserPlay;
+      this.keyEls = new Map();
+      this.showLabels = true;
+      this.isDragging = false;
+      this.lastDragMidi = null;
+      this.activeScoreKeys = new Set();
+
+      window.addEventListener('pointerup', () => {
+        this.isDragging = false;
+        this.lastDragMidi = null;
+      });
+    }
+
+    buildForScore(score) {
+      let minM = 48, maxM = 84; // default C3–C6
+      if (score && score.notes.length) {
+        minM = Math.min(...score.notes.map(n => n.midi));
+        maxM = Math.max(...score.notes.map(n => n.midi));
+      }
+      // Pad cleanly to full octaves starting on C
+      const startMidi = Math.max(24, Math.floor((minM - 2) / 12) * 12);
+      const endMidi = Math.min(96, Math.ceil((maxM + 2) / 12) * 12);
+      this.startMidi = startMidi;
+      this.endMidi = endMidi;
+
+      this.rangeLabelEl.textContent = `${midiToLabel(startMidi, 0)}–${midiToLabel(endMidi, 0)}`;
+      this.container.innerHTML = '';
+      this.keyEls.clear();
+
+      const whiteKeys = [];
+      for (let m = startMidi; m <= endMidi; m++) {
+        if (!BLACK_SEMITONES.has(m % 12)) whiteKeys.push(m);
+      }
+
+      const whiteW = whiteKeys.length > 36 ? 22 : whiteKeys.length > 29 ? 26 : 30;
+      const blackW = Math.round(whiteW * 0.62);
+      const whiteIdxByMidi = new Map();
+
+      whiteKeys.forEach((midi, idx) => {
+        whiteIdxByMidi.set(midi, idx);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'piano-key-white cursor-pointer flex items-end justify-center pb-1.5';
+        btn.style.width = `${whiteW}px`;
+        btn.style.height = '106px';
+        btn.setAttribute('aria-label', midiToLabel(midi, 0));
+        btn.dataset.midi = String(midi);
+
+        if (this.showLabels && midi % 12 === 0) {
+          const lbl = document.createElement('span');
+          lbl.className = 'text-xs font-mono text-neutral-500 pointer-events-none select-none';
+          lbl.textContent = `C${Math.floor(midi / 12) - 1}`;
+          btn.appendChild(lbl);
+        }
+
+        this.bindKey(btn, midi);
+        this.container.appendChild(btn);
+        this.keyEls.set(midi, btn);
+      });
+
+      for (let m = startMidi; m <= endMidi; m++) {
+        if (!BLACK_SEMITONES.has(m % 12)) continue;
+        const leftWhite = m - 1;
+        const idx = whiteIdxByMidi.get(leftWhite);
+        if (idx == null) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'piano-key-black cursor-pointer';
+        btn.style.width = `${blackW}px`;
+        btn.style.height = '65px';
+        btn.style.left = `${(idx + 1) * whiteW - Math.round(blackW / 2)}px`;
+        btn.setAttribute('aria-label', midiToLabel(m, 0));
+        btn.dataset.midi = String(m);
+        this.bindKey(btn, m);
+        this.container.appendChild(btn);
+        this.keyEls.set(m, btn);
+      }
+
+      this.container.style.width = `${whiteKeys.length * whiteW}px`;
+    }
+
+    bindKey(el, midi) {
+      const trigger = () => {
+        if (this.onUserPlay) this.onUserPlay(midi);
+        el.classList.add('active-user');
+        setTimeout(() => el.classList.remove('active-user'), 220);
+      };
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.isDragging = true;
+        this.lastDragMidi = midi;
+        trigger();
+      });
+      el.addEventListener('pointerenter', () => {
+        if (this.isDragging && this.lastDragMidi !== midi) {
+          this.lastDragMidi = midi;
+          trigger();
+        }
+      });
+    }
+
+    updateActiveNotes(activeNotes) {
+      for (const midi of this.activeScoreKeys) {
+        const el = this.keyEls.get(midi);
+        if (el) el.classList.remove('active-rh', 'active-lh');
+      }
+      this.activeScoreKeys.clear();
+      for (const n of activeNotes) {
+        const el = this.keyEls.get(n.midi);
+        if (el) {
+          el.classList.add(n.hand === 0 ? 'active-rh' : 'active-lh');
+          this.activeScoreKeys.add(n.midi);
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // 10. APPLICATION STATE, SCHEDULER & UI WIRING
+  // =========================================================================
+  const $ = id => document.getElementById(id);
+
+  const piano = new PianoEngine();
+  const renderer = new ScoreRenderer($('scoreSvgWrap'));
+  const keyboard = new PianoKeyboard($('pianoKeys'), $('pianoScroll'), $('pianoRangeLabel'), (midi) => {
+    piano.playNote(midi, 0.75, 0.78);
+  });
+
+  const hoverTooltip = $('hoverTooltip');
+
+  const state = {
+    score: null,
+    isPlaying: false,
+    playheadTick: 0,
+    speedRatio: 1,
+    mutedRH: false,
+    mutedLH: false,
+    metronome: false,
+    clickPlays: true,
+    loopEnabled: false,
+    loopStartM: 1,
+    loopEndM: 4,
+    autoScroll: true,
+    paperIvory: true,
+    zoom: 1,
+    // Look-ahead scheduler fields
+    schedulerTimer: null,
+    rafId: null,
+    anchorCtxTime: 0,
+    anchorSec: 0,
+    nextNoteIdx: 0,
+    nextMetroTick: 0,
+    converter: null
+  };
+
+  function showBanner(html, kind = 'info') {
+    const b = $('statusBanner');
+    const t = $('statusBannerText');
+    t.innerHTML = html;
+    b.className = 'mb-3 rounded-xl border px-3.5 py-2.5 text-xs flex items-start justify-between gap-3';
+    if (kind === 'error') {
+      b.style.background = 'color-mix(in srgb, var(--error) 12%, var(--card))';
+      b.style.borderColor = 'color-mix(in srgb, var(--error) 45%, var(--border))';
+      b.style.color = 'var(--foreground)';
+    } else if (kind === 'warning') {
+      b.style.background = 'color-mix(in srgb, var(--warning) 12%, var(--card))';
+      b.style.borderColor = 'color-mix(in srgb, var(--warning) 45%, var(--border))';
+      b.style.color = 'var(--foreground)';
+    } else {
+      b.style.background = 'var(--card)';
+      b.style.borderColor = 'var(--border)';
+      b.style.color = 'var(--foreground)';
+    }
+    b.classList.remove('hidden');
+  }
+
+  function hideBanner() {
+    $('statusBanner').classList.add('hidden');
+  }
+
+  function syncToggleButtons() {
+    const setPill = (el, on, accentVar = '--primary') => {
+      if (!el) return;
+      if (on) {
+        el.style.background = `color-mix(in srgb, var(${accentVar}) 16%, var(--card))`;
+        el.style.borderColor = `var(${accentVar})`;
+        el.style.color = `var(${accentVar})`;
+      } else {
+        el.style.background = 'var(--card)';
+        el.style.borderColor = 'var(--border)';
+        el.style.color = 'var(--muted-foreground)';
+      }
+    };
+
+    setPill($('clickPlayToggle'), state.clickPlays, '--primary');
+    setPill($('rhToggle'), !state.mutedRH, '--primary');
+    setPill($('rhToggleMob'), !state.mutedRH, '--primary');
+    setPill($('lhToggle'), !state.mutedLH, '--chart-2');
+    setPill($('lhToggleMob'), !state.mutedLH, '--chart-2');
+    setPill($('metroToggle'), state.metronome, '--primary');
+    setPill($('metroToggleMob'), state.metronome, '--primary');
+    setPill($('loopToggle'), state.loopEnabled, '--primary');
+
+    $('paperToggle').textContent = state.paperIvory ? 'Ivory' : 'Theme';
+    $('paperToggleMob').textContent = state.paperIvory ? 'Ivory' : 'Theme';
+    $('scorePaper').classList.toggle('paper-ivory', state.paperIvory);
+    $('scorePaper').classList.toggle('paper-theme', !state.paperIvory);
+
+    $('playIcon').classList.toggle('hidden', state.isPlaying);
+    $('pauseIcon').classList.toggle('hidden', !state.isPlaying);
+    $('playLabel').textContent = state.isPlaying ? 'Pause' : 'Play';
+
+    $('autoScrollDot').style.opacity = state.autoScroll ? '1' : '0.28';
+
+    // Update speed button highlight
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      const sp = parseFloat(btn.dataset.speed);
+      const isMatch = Math.abs(sp - state.speedRatio) < 0.02;
+      btn.style.color = isMatch ? 'var(--primary)' : 'var(--muted-foreground)';
+      btn.style.borderColor = isMatch ? 'var(--primary)' : 'var(--border)';
+      btn.style.fontWeight = isMatch ? '600' : '400';
+    });
+
+    // Update loop bar on progress scrubber
+    if (state.score && state.loopEnabled) {
+      const mS = state.score.measures[Math.max(0, state.loopStartM - 1)];
+      const mE = state.score.measures[Math.min(state.score.measures.length - 1, state.loopEndM - 1)];
+      if (mS && mE) {
+        const lPct = (mS.startTick / state.score.totalTicks) * 100;
+        const wPct = ((mE.endTick - mS.startTick) / state.score.totalTicks) * 100;
+        $('progressLoop').style.left = `${lPct}%`;
+        $('progressLoop').style.width = `${wPct}%`;
+        $('progressLoop').classList.remove('hidden');
+      }
+    } else {
+      $('progressLoop').classList.add('hidden');
+    }
+  }
+
+  function refreshConverterAndTempoUI() {
+    if (!state.score) return;
+    state.converter = buildTimeConverter(state.score, state.speedRatio);
+    const effectiveBpm = Math.round(state.score.tempoBpm * state.speedRatio);
+    $('tempoSlider').value = String(Math.max(30, Math.min(220, effectiveBpm)));
+    $('tempoReadout').textContent = `${effectiveBpm} BPM`;
+  }
+
+  function updateReadouts(tick, activeNotes = []) {
+    if (!state.score || !state.converter) return;
+    const m = findMeasureAtTick(state.score, tick);
+    const beatLen = PPQ * (4 / (m.den || 4));
+    const beat = Math.floor(Math.max(0, tick - m.startTick) / beatLen) + 1;
+    $('readoutMeasure').textContent = String(m.index);
+    $('readoutBeat').textContent = `B${beat}`;
+
+    const curSec = state.converter.tickToSec(tick);
+    const totSec = state.converter.tickToSec(state.score.totalTicks);
+    $('readoutTime').textContent = `${formatTime(curSec)} / ${formatTime(totSec)}`;
+
+    const pct = Math.max(0, Math.min(100, (tick / Math.max(1, state.score.totalTicks)) * 100));
+    $('progressFill').style.width = `${pct}%`;
+    $('progressHandle').style.left = `${pct}%`;
+
+    if (activeNotes.length) {
+      const labels = Array.from(new Set(activeNotes.map(n => midiToLabel(n.midi, state.score.fifths)))).slice(0, 5);
+      $('activeNotesText').textContent = labels.join(' · ');
+    } else {
+      $('activeNotesText').textContent = '—';
+    }
+  }
+
+  function getActiveNotesAtTick(tick) {
+    if (!state.score) return [];
+    const out = [];
+    for (const n of state.score.notes) {
+      if (n.startTick > tick) break;
+      if (tick >= n.startTick && tick < n.startTick + n.durTick) {
+        if ((n.hand === 0 && !state.mutedRH) || (n.hand === 1 && !state.mutedLH)) {
+          out.push(n);
+        }
+      }
+    }
+    return out;
+  }
+
+  function renderScore() {
+    if (!state.score) return;
+    renderer.zoom = state.zoom;
+    renderer.mutedRH = state.mutedRH;
+    renderer.mutedLH = state.mutedLH;
+    renderer.loopEnabled = state.loopEnabled;
+    renderer.loopStartM = state.loopStartM;
+    renderer.loopEndM = state.loopEndM;
+    const width = $('scoreScrollArea').clientWidth || 860;
+    renderer.render(state.score, width);
+    renderer.updatePlayhead(state.playheadTick, false);
+    const act = getActiveNotesAtTick(state.playheadTick);
+    renderer.updateActiveNotes(act);
+    keyboard.updateActiveNotes(act);
+  }
+
+  function loadScore(score) {
+    pausePlayback(true);
+    hoverTooltip.classList.add('hidden');
+    state.score = score;
+    state.playheadTick = 0;
+    state.speedRatio = 1;
+    state.loopStartM = 1;
+    state.loopEndM = Math.min(4, score.measures.length);
+    $('loopStart').max = String(score.measures.length);
+    $('loopEnd').max = String(score.measures.length);
+    $('loopStart').value = String(state.loopStartM);
+    $('loopEnd').value = String(state.loopEndM);
+
+    $('scoreTitle').textContent = score.title;
+    $('scoreSubtitle').textContent = score.subtitle || 'Piano Score';
+    $('metaKey').textContent = formatKeyLabel(score.fifths, score.mode);
+    $('metaTime').textContent = `${score.timeSig.num}/${score.timeSig.den}`;
+    $('metaMeasures').textContent = `${score.measures.length} bar${score.measures.length === 1 ? '' : 's'}`;
+    $('metaNotes').textContent = `${score.notes.length} notes`;
+    $('metaSource').textContent = score.sourceLabel;
+
+    refreshConverterAndTempoUI();
+    keyboard.buildForScore(score);
+    renderScore();
+    updateReadouts(0, []);
+    syncToggleButtons();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function resetSchedulerPointers(tick) {
+    if (!state.score) return;
+    state.nextNoteIdx = state.score.notes.findIndex(n => n.startTick >= tick);
+    if (state.nextNoteIdx === -1) state.nextNoteIdx = state.score.notes.length;
+
+    const m = findMeasureAtTick(state.score, tick);
+    const beatLen = PPQ * (4 / (m.den || 4));
+    const offsetBeats = Math.ceil(Math.max(0, tick - m.startTick) / beatLen);
+    state.nextMetroTick = m.startTick + offsetBeats * beatLen;
+  }
+
+  function startPlayback() {
+    if (!state.score) return;
+    piano.ensureContext();
+    if (state.playheadTick >= state.score.totalTicks - 8) {
+      state.playheadTick = 0;
+    }
+
+    state.isPlaying = true;
+    state.anchorSec = state.converter.tickToSec(state.playheadTick);
+    state.anchorCtxTime = piano.ctx.currentTime + 0.03;
+    resetSchedulerPointers(state.playheadTick);
+    syncToggleButtons();
+
+    const lookAheadSec = 0.13;
+    state.schedulerTimer = setInterval(() => {
+      if (!state.isPlaying || !state.score) return;
+      const nowCtx = piano.ctx.currentTime;
+      const horizonCtx = nowCtx + lookAheadSec;
+
+      const loopEndTick = state.loopEnabled
+        ? (state.score.measures[Math.min(state.score.measures.length - 1, state.loopEndM - 1)]?.endTick ?? state.score.totalTicks)
+        : state.score.totalTicks;
+      const loopStartTick = state.loopEnabled
+        ? (state.score.measures[Math.max(0, state.loopStartM - 1)]?.startTick ?? 0)
+        : 0;
+
+      // Schedule notes inside lookahead window
+      while (state.nextNoteIdx < state.score.notes.length) {
+        const n = state.score.notes[state.nextNoteIdx];
+        if (n.startTick >= loopEndTick) break;
+        const noteSec = state.converter.tickToSec(n.startTick);
+        const noteCtxTime = state.anchorCtxTime + (noteSec - state.anchorSec);
+        if (noteCtxTime > horizonCtx) break;
+
+        if ((n.hand === 0 && !state.mutedRH) || (n.hand === 1 && !state.mutedLH)) {
+          const endSec = state.converter.tickToSec(n.startTick + n.durTick);
+          const durSec = Math.max(0.08, endSec - noteSec);
+          piano.playNote(n.midi, durSec, n.velocity, noteCtxTime);
+        }
+        state.nextNoteIdx++;
+      }
+
+      // Schedule metronome clicks
+      if (state.metronome) {
+        while (state.nextMetroTick < loopEndTick) {
+          const mSec = state.converter.tickToSec(state.nextMetroTick);
+          const mCtxTime = state.anchorCtxTime + (mSec - state.anchorSec);
+          if (mCtxTime > horizonCtx) break;
+          const mObj = findMeasureAtTick(state.score, state.nextMetroTick);
+          const beatLen = PPQ * (4 / (mObj.den || 4));
+          const isDown = Math.abs(state.nextMetroTick - mObj.startTick) < 4;
+          piano.playClick(isDown, mCtxTime);
+          state.nextMetroTick += beatLen;
+        }
+      }
+
+      // Check end / loop wrap
+      const curSec = state.anchorSec + Math.max(0, nowCtx - state.anchorCtxTime);
+      const curTick = state.converter.secToTick(curSec);
+      if (curTick >= loopEndTick) {
+        if (state.loopEnabled && loopEndTick > loopStartTick) {
+          state.playheadTick = loopStartTick;
+          state.anchorSec = state.converter.tickToSec(loopStartTick);
+          state.anchorCtxTime = nowCtx + 0.02;
+          resetSchedulerPointers(loopStartTick);
+        } else {
+          pausePlayback(true);
+          state.playheadTick = 0;
+          renderer.updatePlayhead(0, false);
+          renderer.updateActiveNotes([]);
+          keyboard.updateActiveNotes([]);
+          updateReadouts(0, []);
+        }
+      }
+    }, 24);
+
+    const frame = () => {
+      if (!state.isPlaying || !state.score) return;
+      const curSec = state.anchorSec + Math.max(0, piano.ctx.currentTime - state.anchorCtxTime);
+      const curTick = Math.min(state.score.totalTicks, state.converter.secToTick(curSec));
+      state.playheadTick = curTick;
+
+      const act = getActiveNotesAtTick(curTick);
+      renderer.updatePlayhead(curTick, state.autoScroll);
+      renderer.updateActiveNotes(act);
+      keyboard.updateActiveNotes(act);
+      updateReadouts(curTick, act);
+      state.rafId = requestAnimationFrame(frame);
+    };
+    state.rafId = requestAnimationFrame(frame);
+  }
+
+  function pausePlayback(stopAudio = false) {
+    state.isPlaying = false;
+    if (state.schedulerTimer) { clearInterval(state.schedulerTimer); state.schedulerTimer = null; }
+    if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+    if (stopAudio) piano.stopAll();
+    syncToggleButtons();
+  }
+
+  function seekToTick(tick, audition = true) {
+    if (!state.score) return;
+    const clamped = Math.max(0, Math.min(state.score.totalTicks - 1, tick));
+    const wasPlaying = state.isPlaying;
+    if (wasPlaying) pausePlayback(true);
+
+    state.playheadTick = clamped;
+    const act = getActiveNotesAtTick(clamped);
+    renderer.updatePlayhead(clamped, true);
+    renderer.updateActiveNotes(act);
+    keyboard.updateActiveNotes(act);
+    updateReadouts(clamped, act);
+
+    if (wasPlaying || state.clickPlays) {
+      startPlayback();
+    } else if (audition && act.length) {
+      // Gentle audition of the clicked chord so users feel immediate tactile feedback
+      piano.ensureContext();
+      act.slice(0, 6).forEach(n => piano.playNote(n.midi, 0.5, 0.58));
+    }
+  }
+
+  renderer.onSeek = (tick) => seekToTick(tick, true);
+
+  function jumpByMeasure(delta) {
+    if (!state.score) return;
+    const curM = findMeasureAtTick(state.score, state.playheadTick);
+    const nextIdx = Math.max(0, Math.min(state.score.measures.length - 1, curM.index - 1 + delta));
+    const targetTick = state.score.measures[nextIdx].startTick;
+    seekToTick(targetTick, false);
+  }
+
+  // Handle tempo change live without glitching
+  function applyTempoBpm(newBpm) {
+    if (!state.score) return;
+    const clamped = Math.max(30, Math.min(240, newBpm));
+    state.speedRatio = clamped / state.score.tempoBpm;
+    const wasPlaying = state.isPlaying;
+    if (wasPlaying) {
+      const savedTick = state.playheadTick;
+      pausePlayback(true);
+      refreshConverterAndTempoUI();
+      state.playheadTick = savedTick;
+      syncToggleButtons();
+      startPlayback();
+    } else {
+      refreshConverterAndTempoUI();
+      updateReadouts(state.playheadTick, getActiveNotesAtTick(state.playheadTick));
+      syncToggleButtons();
+    }
+  }
+
+  // =========================================================================
+  // 11. FILE UPLOAD HANDLER
+  // =========================================================================
+  async function handleFile(file) {
+    if (!file) return;
+    hideBanner();
+    const name = file.name || 'score';
+    const ext = name.toLowerCase().split('.').pop();
+
+    try {
+      if (ext === 'musicxml' || ext === 'xml') {
+        const text = await file.text();
+        const score = parseMusicXML(text, name);
+        loadScore(score);
+        showBanner(`Loaded <strong>${score.title}</strong> (${score.measures.length} bars, ${score.notes.length} notes). Click anywhere on the score to play.`);
+      } else if (ext === 'mxl') {
+        const buf = await file.arrayBuffer();
+        const xmlText = await extractMxlXml(buf);
+        const score = parseMusicXML(xmlText, name);
+        loadScore(score);
+        showBanner(`Loaded compressed MusicXML <strong>${score.title}</strong> (${score.measures.length} bars, ${score.notes.length} notes).`);
+      } else if (ext === 'mid' || ext === 'midi') {
+        const buf = await file.arrayBuffer();
+        const score = parseMIDI(buf, name);
+        loadScore(score);
+        showBanner(`Loaded MIDI <strong>${score.title}</strong> (${score.measures.length} bars, ${score.notes.length} notes).`);
+      } else if (ext === 'abc' || ext === 'txt') {
+        const text = await file.text();
+        const score = parseABC(text, 'ABC File');
+        loadScore(score);
+        showBanner(`Loaded ABC score <strong>${score.title}</strong> (${score.measures.length} bars, ${score.notes.length} notes).`);
+      } else if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+        const url = URL.createObjectURL(file);
+        $('imagePreviewBody').innerHTML = `<img src="${url}" alt="Uploaded score image" class="w-full h-auto block" />`;
+        $('imagePreviewWrap').classList.remove('hidden');
+        showBanner(
+          `Image <strong>${name}</strong> attached below as a visual reference. Direct audio playback requires digital notation (<strong>.musicxml</strong>, <strong>.xml</strong>, <strong>.mxl</strong>, <strong>.mid</strong>, <strong>.midi</strong>, or <strong>.abc</strong>). To convert a scanned sheet image into playable MusicXML, use a free OMR tool like MuseScore or Audiveris.`,
+          'warning'
+        );
+      } else if (ext === 'pdf') {
+        showBanner(
+          `PDF scores (<strong>${name}</strong>) require optical music recognition (OMR) before they can be played note-by-note in the browser. Convert your PDF to <strong>.musicxml</strong> or <strong>.mid</strong> (e.g., via MuseScore or Audiveris) and upload it here for instant playback and click-to-seek.`,
+          'warning'
+        );
+      } else {
+        showBanner(`Unsupported file type <code>.${ext}</code>. Please upload <strong>.musicxml</strong>, <strong>.xml</strong>, <strong>.mxl</strong>, <strong>.mid</strong>, <strong>.midi</strong>, or <strong>.abc</strong>.`, 'error');
+      }
+    } catch (err) {
+      console.error(err);
+      showBanner(`Could not load <strong>${name}</strong>: ${err.message || 'Unknown parsing error.'}`, 'error');
+    }
+  }
+
+  // =========================================================================
+  // 12. EVENT WIRING
+  // =========================================================================
+  $('uploadBtn').addEventListener('click', () => $('fileInput').click());
+  $('fileInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleFile(file);
+    e.target.value = '';
+  });
+
+  // Global drag & drop
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    document.body.classList.add('drag-active');
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) document.body.classList.remove('drag-active');
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('drag-active');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleFile(file);
+  });
+
+  $('demoSelect').addEventListener('change', (e) => {
+    const key = e.target.value;
+    const demo = DEMO_SCORES[key];
+    if (demo) {
+      hideBanner();
+      loadScore(parseABC(demo.abc, 'Demo · ABC'));
+    }
+  });
+
+  $('playBtn').addEventListener('click', () => {
+    if (state.isPlaying) pausePlayback(true);
+    else startPlayback();
+  });
+
+  $('stopBtn').addEventListener('click', () => {
+    pausePlayback(true);
+    state.playheadTick = 0;
+    renderer.updatePlayhead(0, true);
+    renderer.updateActiveNotes([]);
+    keyboard.updateActiveNotes([]);
+    updateReadouts(0, []);
+  });
+
+  $('rewindBtn').addEventListener('click', () => seekToTick(0, false));
+  $('prevBarBtn').addEventListener('click', () => jumpByMeasure(-1));
+  $('nextBarBtn').addEventListener('click', () => jumpByMeasure(1));
+
+  $('clickPlayToggle').addEventListener('click', () => {
+    state.clickPlays = !state.clickPlays;
+    syncToggleButtons();
+  });
+
+  const toggleRH = () => { state.mutedRH = !state.mutedRH; renderScore(); syncToggleButtons(); };
+  const toggleLH = () => { state.mutedLH = !state.mutedLH; renderScore(); syncToggleButtons(); };
+  const toggleMetro = () => {
+    state.metronome = !state.metronome;
+    if (state.metronome && state.isPlaying) resetSchedulerPointers(state.playheadTick);
+    syncToggleButtons();
+  };
+  const togglePaper = () => { state.paperIvory = !state.paperIvory; syncToggleButtons(); };
+
+  $('rhToggle').addEventListener('click', toggleRH);
+  $('rhToggleMob').addEventListener('click', toggleRH);
+  $('lhToggle').addEventListener('click', toggleLH);
+  $('lhToggleMob').addEventListener('click', toggleLH);
+  $('metroToggle').addEventListener('click', toggleMetro);
+  $('metroToggleMob').addEventListener('click', toggleMetro);
+  $('paperToggle').addEventListener('click', togglePaper);
+  $('paperToggleMob').addEventListener('click', togglePaper);
+
+  $('practiceToggleBtn').addEventListener('click', () => {
+    $('practicePanel').classList.toggle('hidden');
+  });
+
+  $('tempoSlider').addEventListener('input', (e) => {
+    applyTempoBpm(parseInt(e.target.value, 10));
+  });
+  document.querySelectorAll('.speed-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!state.score) return;
+      applyTempoBpm(state.score.tempoBpm * parseFloat(btn.dataset.speed));
+    });
+  });
+
+  $('loopToggle').addEventListener('click', () => {
+    state.loopEnabled = !state.loopEnabled;
+    renderScore();
+    syncToggleButtons();
+  });
+  const syncLoopInputs = () => {
+    if (!state.score) return;
+    const maxM = state.score.measures.length;
+    let s = Math.max(1, Math.min(maxM, parseInt($('loopStart').value, 10) || 1));
+    let e = Math.max(s, Math.min(maxM, parseInt($('loopEnd').value, 10) || s));
+    state.loopStartM = s;
+    state.loopEndM = e;
+    $('loopStart').value = String(s);
+    $('loopEnd').value = String(e);
+    renderScore();
+    syncToggleButtons();
+  };
+  $('loopStart').addEventListener('change', syncLoopInputs);
+  $('loopEnd').addEventListener('change', syncLoopInputs);
+
+  $('toneSelect').addEventListener('change', (e) => { piano.tone = e.target.value; });
+  $('sustainCheck').addEventListener('change', (e) => { piano.sustain = e.target.checked; });
+  $('volSlider').addEventListener('input', (e) => { piano.setVolume(parseInt(e.target.value, 10) / 100); });
+  $('keyLabelsCheck').addEventListener('change', (e) => {
+    keyboard.showLabels = e.target.checked;
+    keyboard.buildForScore(state.score);
+  });
+
+  $('zoomOutBtn').addEventListener('click', () => {
+    state.zoom = Math.max(0.7, Math.round((state.zoom - 0.1) * 10) / 10);
+    $('zoomReadout').textContent = `${Math.round(state.zoom * 100)}%`;
+    renderScore();
+  });
+  $('zoomInBtn').addEventListener('click', () => {
+    state.zoom = Math.min(1.5, Math.round((state.zoom + 0.1) * 10) / 10);
+    $('zoomReadout').textContent = `${Math.round(state.zoom * 100)}%`;
+    renderScore();
+  });
+
+  $('autoScrollToggle').addEventListener('click', () => {
+    state.autoScroll = !state.autoScroll;
+    syncToggleButtons();
+  });
+
+  $('dismissBannerBtn').addEventListener('click', hideBanner);
+  $('closeImagePreviewBtn').addEventListener('click', () => {
+    $('imagePreviewWrap').classList.add('hidden');
+    $('imagePreviewBody').innerHTML = '';
+  });
+
+  // Progress bar scrubbing
+  const seekFromBar = (ev) => {
+    if (!state.score) return;
+    const rect = $('progressBar').getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+    seekToTick(Math.round(frac * state.score.totalTicks), false);
+  };
+  let scrubbing = false;
+  $('progressBar').addEventListener('pointerdown', (e) => { scrubbing = true; seekFromBar(e); });
+  window.addEventListener('pointermove', (e) => { if (scrubbing) seekFromBar(e); });
+  window.addEventListener('pointerup', () => { scrubbing = false; });
+
+  // Paste ABC Modal
+  const openPaste = () => {
+    if (!$('abcTextarea').value.trim()) {
+      $('abcTextarea').value = `T:My Piano Sketch
+C:Custom Score
+M:4/4
+L:1/8
+Q:1/4=110
+K:C
+V:1 clef=treble
+E2 G2 c2 B2 | A2 c2 G4 | F2 A2 E2 G2 | D2 G2 C4 ||
+V:2 clef=bass
+C,4 E,4 | F,4 C,4 | D,4 C,4 | G,,4 C,4 ||`;
+    }
+    $('pasteModal').classList.remove('hidden');
+    $('pasteModal').classList.add('flex');
+  };
+  const closePaste = () => {
+    $('pasteModal').classList.add('hidden');
+    $('pasteModal').classList.remove('flex');
+  };
+  $('openPasteBtn').addEventListener('click', openPaste);
+  $('closePasteBtn').addEventListener('click', closePaste);
+  $('cancelPasteBtn').addEventListener('click', closePaste);
+  $('loadAbcExampleBtn').addEventListener('click', () => {
+    $('abcTextarea').value = `T:Arpeggio Morning Study
+C:Etude in G Major
+M:4/4
+L:1/8
+Q:1/4=112
+K:G
+V:1 clef=treble
+GBdg edcB | cegf edcB | FAd^c d2 c2 | B4 z4 |
+GBdg b2 ag | f2 ed c2 BA | GBdg FAcA | [GB]8 ||
+V:2 clef=bass
+G,4 B,4 | C4 A,4 | D4 D,4 | G,2 D,2 G,,4 |
+G,4 B,4 | C4 A,4 | D4 D,4 | [G,,G,]8 ||`;
+  });
+  $('submitPasteBtn').addEventListener('click', () => {
+    const raw = $('abcTextarea').value.trim();
+    if (!raw) return;
+    try {
+      const score = parseABC(raw, 'Pasted ABC');
+      if (!score.notes.length) {
+        showBanner('No notes were detected in your ABC text. Check that you included notes after a <code>K:</code> header.', 'error');
+        return;
+      }
+      loadScore(score);
+      closePaste();
+      hideBanner();
+    } catch (err) {
+      showBanner(`ABC parsing error: ${err.message}`, 'error');
+    }
+  });
+
+  // Keyboard Shortcuts
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state.isPlaying) pausePlayback(true);
+      else startPlayback();
+    } else if (e.code === 'ArrowLeft') {
+      e.preventDefault();
+      jumpByMeasure(-1);
+    } else if (e.code === 'ArrowRight') {
+      e.preventDefault();
+      jumpByMeasure(1);
+    } else if (e.code === 'Home') {
+      e.preventDefault();
+      seekToTick(0, false);
+    } else if (e.key === 'm' || e.key === 'M') {
+      toggleMetro();
+    } else if (e.key === 'l' || e.key === 'L') {
+      state.loopEnabled = !state.loopEnabled;
+      renderScore();
+      syncToggleButtons();
+    }
+  });
+
+  // Responsive reflow on resize
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => renderScore(), 140);
+  });
+
+  // Initialize with Für Elise
+  loadScore(parseABC(DEMO_SCORES['fur-elise'].abc, 'Demo · ABC'));
+})();
+</script>
+</body>
+</html>
